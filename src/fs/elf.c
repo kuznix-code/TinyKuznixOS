@@ -25,7 +25,7 @@ struct loaded {
     int has_interp;
 };
 
-static int load_image(const u8 *d, u64 n, u64 base_for_dyn, u64 limit, struct loaded *L) {
+static int load_image(const u8 *d, u64 n, u64 base_for_dyn, u64 limit, struct loaded *L, int commit) {
     const struct ehdr *e = (const struct ehdr *)d;
     if (n < sizeof *e || e->ident[0] != 0x7f || e->ident[1] != 'E' || e->ident[2] != 'L' || e->ident[3] != 'F') return -8;
     if (e->ident[4] != 2 || e->machine != 62 || (e->type != 2 && e->type != 3)) return -8;
@@ -45,10 +45,14 @@ static int load_image(const u8 *d, u64 n, u64 base_for_dyn, u64 limit, struct lo
         }
         if (p->type != PT_LOAD) continue;
         u64 va = base + p->vaddr;
-        if (va < USER_LO || va + p->memsz > limit || p->off + p->filesz > n) return -8;
-        for (u64 a = va & ~4095ULL; a < va + p->memsz; a += 4096)
-            if (vm_map_user(a)) return -12;
-        memcpy((void *)va, d + p->off, p->filesz);
+        if (p->memsz > limit || va < USER_LO || va > limit || va + p->memsz > limit || p->filesz > p->memsz ||
+            p->off > n || p->filesz > n || p->off + p->filesz > n)
+            return -8;
+        if (commit) {
+            for (u64 a = va & ~4095ULL; a < va + p->memsz; a += 4096)
+                if (vm_map_user(a)) return -12;
+            memcpy((void *)va, d + p->off, p->filesz);
+        }
         if (p->off == 0) L->phdr_addr = va + e->phoff;
         if (va + p->memsz > L->end) L->end = va + p->memsz;
     }
@@ -69,15 +73,23 @@ int elf_exec(const char *path, int argc, const char *const *argv, const char *co
     /* validate header before wiping the old image */
     if (n < 64 || d[0] != 0x7f || d[1] != 'E') return -8;
 
-    vm_unmap_all_user();
+    /* phase 1: validate everything while the caller's memory is still intact */
     struct loaded L, I;
-    int r = load_image(d, n, 0x400000, USER_BRK_LIMIT, &L);
+    const u8 *id = NULL; u64 in = 0; int idir;
+    int r = load_image(d, n, 0x400000, USER_BRK_LIMIT, &L, 0);
+    if (r) return r;
+    if (L.has_interp) {
+        if (tar_lookup(L.interp, &id, &in, &idir) || idir) return -2;
+        r = load_image(id, in, USER_INTERP_BASE, USER_MMAP_LO, &I, 0);
+        if (r) return r;
+    }
+    /* phase 2: commit */
+    vm_unmap_all_user();
+    r = load_image(d, n, 0x400000, USER_BRK_LIMIT, &L, 1);
     if (r) return r;
     u64 start = L.entry, interp_base = 0;
     if (L.has_interp) {
-        const u8 *id; u64 in; int idir;
-        if (tar_lookup(L.interp, &id, &in, &idir) || idir) return -2;
-        r = load_image(id, in, USER_INTERP_BASE, USER_MMAP_LO, &I);
+        r = load_image(id, in, USER_INTERP_BASE, USER_MMAP_LO, &I, 1);
         if (r) return r;
         start = I.entry;
         interp_base = I.base;

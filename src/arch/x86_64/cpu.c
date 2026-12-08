@@ -43,6 +43,7 @@ __asm__(
     "exc_common:\n"
     " pushq %rax\n pushq %rcx\n pushq %rdx\n pushq %rbx\n pushq %rbp\n pushq %rsi\n pushq %rdi\n"
     " pushq %r8\n pushq %r9\n pushq %r10\n pushq %r11\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
+    " cld\n"
     " movq %rsp, %rcx\n"
     " subq $32, %rsp\n"
     " call tk_exc\n"
@@ -117,8 +118,17 @@ void tk_exc(struct exc_regs *r) {
         tk_exit_code = 139;
         tk_exit_to_kernel();
     }
-    kprintf("\nKERNEL EXCEPTION %s rip=%llx cr2=%llx err=%llx rsp=%llx\n", exc_name[r->vec & 31], r->rip, cr2, r->err,
-            r->rsp);
+    extern volatile int tk_in_syscall;
+    extern volatile u64 tk_cur_nr;
+    if (tk_in_syscall) {
+        klog("\n[kernel fault in syscall %d] %s rip=%llx addr=%llx err=%llx - process killed\n", (int)tk_cur_nr,
+             exc_name[r->vec & 31], r->rip, cr2, r->err);
+        tk_in_syscall = 0;
+        tk_exit_code = 139;
+        tk_exit_to_kernel();
+    }
+    klog("\nKERNEL EXCEPTION %s rip=%llx cr2=%llx err=%llx rsp=%llx\n", exc_name[r->vec & 31], r->rip, cr2, r->err,
+         r->rsp);
     panic("unhandled kernel exception");
 }
 

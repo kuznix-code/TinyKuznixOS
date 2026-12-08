@@ -53,6 +53,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
             for (;;) { gui_idle(); cpu_relax(); }
         }
         u64 code = tk_run_user(entry, sp);
+        { extern volatile int tk_in_syscall; tk_in_syscall = 0; }
         gui_refresh();
         klog("\n[%s exited with status %d - restarting]\n", init, (int)code);
     }

@@ -81,6 +81,13 @@ void vm_init(struct bootinfo *bi) {
         pd0[i] = (u64)user_pt[i] | P_PRESENT | P_WRITE | P_USER;
     }
     __asm__ volatile("mov %0,%%cr3" ::"r"((u64)pml4) : "memory");
+    /* firmware mappings may be global (G=1) and survive a CR3 write on real CPUs/KVM: toggle CR4.PGE to flush them */
+    u64 cr4;
+    __asm__ volatile("mov %%cr4,%0" : "=r"(cr4));
+    if (cr4 & 0x80) {
+        __asm__ volatile("mov %0,%%cr4" ::"r"(cr4 & ~0x80ULL) : "memory");
+        __asm__ volatile("mov %0,%%cr4" ::"r"(cr4) : "memory");
+    }
 }
 
 static u64 *user_pte(u64 va) {

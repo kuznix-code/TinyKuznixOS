@@ -152,7 +152,7 @@ void klog(const char *fmt, ...) {
 
 void panic(const char *msg) {
     kprintf("\nKERNEL PANIC: %s\n", msg);
-    term_write("\x1b[31m\nKERNEL PANIC: ", 18);
+    term_write("\x1b[31m\nKERNEL PANIC: ", 20);
     term_write(msg, (int)strlen(msg));
     term_write("\x1b[0m\n", 5);
     tk_halt();

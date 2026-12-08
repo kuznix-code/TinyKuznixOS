@@ -71,8 +71,33 @@ static void norm(const char *in, char *out) {
     out[n] = 0;
 }
 
+/* resolve symlink `link` found at entry path `cur` into a normalized root-relative path in out[512] */
+static void link_target(const char *cur, const char *link, char *out) {
+    char tgt[512];
+    int n = 0;
+    if (link[0] != '/') {
+        int sl = -1;
+        for (int i = 0; cur[i]; i++) if (cur[i] == '/') sl = i;
+        for (int i = 0; i <= sl; i++) tgt[n++] = cur[i];
+    }
+    for (int i = 0; link[i] && n < 500; i++) tgt[n++] = link[i];
+    tgt[n] = 0;
+    int o = 0;
+    for (char *p = tgt; *p;) {
+        while (*p == '/') p++;
+        char *q = p;
+        while (*q && *q != '/') q++;
+        int L = (int)(q - p);
+        if (L == 2 && p[0] == '.' && p[1] == '.') { if (o) o--; while (o > 0 && out[o - 1] != '/') o--; }
+        else if (L > 0 && !(L == 1 && p[0] == '.')) { for (int i = 0; i < L && o < 500; i++) out[o++] = p[i]; out[o++] = '/'; }
+        p = *q ? q + 1 : q;
+    }
+    if (o && out[o - 1] == '/') o--;
+    out[o] = 0;
+}
+
 static int lookup(const char *path, const u8 **data, u64 *size, int *isdir, int depth) {
-    char want[256], cur[256];
+    char want[256], cur[256], res[512];
     norm(path, want);
     if (!want[0]) { *isdir = 1; *data = NULL; *size = 0; return 0; }
     struct ent e;
@@ -83,30 +108,9 @@ static int lookup(const char *path, const u8 **data, u64 *size, int *isdir, int 
         if (!strcmp(cur, want)) {
             if (e.type == '5') { *isdir = 1; *data = NULL; *size = 0; return 0; }
             if ((e.type == '2' || e.type == '1') && depth < 8) {
-                char tgt[512];
-                if (e.type == '2' && e.link[0] != '/') {
-                    /* relative to the link's directory */
-                    int sl = -1;
-                    for (int i = 0; cur[i]; i++) if (cur[i] == '/') sl = i;
-                    int n = 0;
-                    for (int i = 0; i <= sl; i++) tgt[n++] = cur[i];
-                    for (int i = 0; e.link[i] && n < 500; i++) tgt[n++] = e.link[i];
-                    tgt[n] = 0;
-                    /* collapse ".." segments */
-                    char out[512]; int o = 0;
-                    for (char *p = tgt; *p;) {
-                        char *q = p; while (*q && *q != '/') q++;
-                        int L = (int)(q - p);
-                        if (L == 2 && p[0] == '.' && p[1] == '.') { while (o > 0 && out[o - 1] == '/') o--; while (o > 0 && out[o - 1] != '/') o--; }
-                        else if (L == 1 && p[0] == '.') { }
-                        else { for (int i = 0; i < L; i++) out[o++] = p[i]; out[o++] = '/'; }
-                        p = *q ? q + 1 : q;
-                    }
-                    if (o) o--;
-                    out[o] = 0;
-                    return lookup(out, data, size, isdir, depth + 1);
-                }
-                return lookup(e.link, data, size, isdir, depth + 1);
+                if (e.type == '2') link_target(cur, e.link, res);
+                else norm(e.link, res);
+                return lookup(res, data, size, isdir, depth + 1);
             }
             *isdir = 0; *data = e.data; *size = e.size;
             return 0;
@@ -114,6 +118,21 @@ static int lookup(const char *path, const u8 **data, u64 *size, int *isdir, int 
         if (!strncmp(cur, want, wl) && cur[wl] == '/') dirhit = 1;
     }
     if (dirhit) { *isdir = 1; *data = NULL; *size = 0; return 0; }
+    /* an intermediate component may be a symlink to a directory (e.g. /lib -> usr/lib) */
+    if (depth < 8) {
+        for (u64 off = 0; (off = next(off, &e));) {
+            if (e.type != '2') continue;
+            norm(e.name, cur);
+            u64 cl = strlen(cur);
+            if (cl && cl < wl && !strncmp(cur, want, cl) && want[cl] == '/') {
+                link_target(cur, e.link, res);
+                u64 rl = strlen(res);
+                if (rl + (wl - cl) + 1 >= sizeof res) return -1;
+                memcpy(res + rl, want + cl, wl - cl + 1);
+                return lookup(res, data, size, isdir, depth + 1);
+            }
+        }
+    }
     return -1;
 }
 

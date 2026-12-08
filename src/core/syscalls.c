@@ -240,13 +240,14 @@ static u64 pgup(u64 v) { return (v + 4095) & ~4095ULL; }
 static long do_mmap(u64 addr, u64 len, u64 prot, u64 flags, long fdn, u64 off) {
     (void)prot;
     if (!len) return -E_INVAL;
+    if (len > USER_HI) return -E_NOMEM;
     len = pgup(len);
     int fixed = flags & 0x10, anon = flags & 0x20;
     if (!fixed) {
         addr = u_mmap_next;
-        if (addr + len > USER_MMAP_HI) return -E_NOMEM;
+        if (len > USER_MMAP_HI - addr) return -E_NOMEM;
         u_mmap_next += len;
-    } else if (addr < USER_LO || addr + len > USER_HI || (addr & 4095)) {
+    } else if (addr < USER_LO || addr > USER_HI || len > USER_HI - addr || (addr & 4095)) {
         return -E_INVAL;
     }
     vm_unmap_range(addr, addr + len); /* fresh zero pages on demand */
@@ -600,7 +601,12 @@ long tk_syscall_dispatch(struct sysregs *r) {
     return -E_NOSYS;
 }
 
+volatile int tk_in_syscall;
+volatile u64 tk_cur_nr;
 void tk_syscall_c(void *regs) {
     struct sysregs *r = regs;
+    tk_cur_nr = r->rax;
+    tk_in_syscall = 1;
     r->rax = (u64)tk_syscall_dispatch(r);
+    tk_in_syscall = 0;
 }
