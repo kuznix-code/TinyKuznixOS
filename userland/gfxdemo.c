@@ -1,0 +1,21 @@
+/* gfxdemo - plasma drawn through the TinyKuznixOS framebuffer-blit syscall; press any key to exit */
+#include "ulib.h"
+#define W 320
+#define H 200
+static u32 buf[W * H];
+static const u8 sinT[64] = {128,140,152,165,176,188,198,208,218,226,234,240,245,250,253,254,255,254,253,250,245,240,234,226,218,208,198,188,176,165,152,140,128,115,103,90,79,67,57,47,37,29,21,15,10,5,2,1,0,1,2,5,10,15,21,29,37,47,57,67,79,90,103,115};
+int main(void) {
+    u32 fb[2]; sc1(1000, fb);
+    int ox = (int)(fb[0] - W) / 2, oy = (int)(fb[1] - H) / 2;
+    for (u32 t = 0;; t++) {
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            int v = sinT[(x / 3 + t) & 63] + sinT[(y / 3 + t * 2) & 63] + sinT[((x + y) / 5 + t) & 63];
+            v /= 3;
+            buf[y * W + x] = (v << 16) | (((v * 3) & 255) << 8) | (255 - v);
+        }
+        sc(1001, ox, oy, W, H, (long)buf, 0);
+        if (sc1(1002, 0) >= 0) break;
+    }
+    return 0;
+}
+__attribute__((naked, noreturn)) void _start(void) { __asm__ volatile("andq $-16,%rsp\n call main\n movl %eax,%edi\n movl $231,%eax\n syscall\n"); }

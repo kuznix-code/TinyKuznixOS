@@ -1,0 +1,11 @@
+name: build
+on: [push, pull_request]
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang lld gcc xorriso mtools dosfstools python3-pil
+      - run: make
+      - uses: actions/upload-artifact@v4
+        with: { name: tinykuznixos-amd64-iso, path: build/amd64/tinykuznixos-amd64.iso }
