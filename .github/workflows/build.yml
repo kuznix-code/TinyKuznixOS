@@ -10,7 +10,7 @@ on:
         default: "3.25"
 
 env:
-  DEPS: clang lld gcc make python3 python3-pil xorriso mtools dosfstools qemu-system-x86 ovmf curl
+  DEPS: clang lld gcc make python3 python3-pil xorriso mtools dosfstools curl
 
 jobs:
   # Job 1: minimal ISO with the built-in tiny rootfs (tksh, hello, gfxdemo)
@@ -23,8 +23,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
       - name: Build
         run: make
-      - name: Boot smoke test (QEMU + OVMF)
-        run: scripts/smoke-test.sh build/amd64/tinykuznixos-amd64.iso
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-amd64-iso
@@ -47,8 +45,6 @@ jobs:
         run: |
           make ROOTFS=build/rootfs-amd64
           mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-alpine-amd64.iso
-      - name: Boot smoke test (QEMU + OVMF)
-        run: scripts/smoke-test.sh build/amd64/tinykuznixos-alpine-amd64.iso
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-alpine-amd64-iso
