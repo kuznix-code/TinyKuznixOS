@@ -78,7 +78,13 @@ static u64 days_from_civil(s64 y, u32 m, u32 d) {
 static u64 boot_epoch; /* unix seconds at kernel start */
 static u64 boot_tsc;
 u64 uptime_ms(void) { return (rdtsc() - boot_tsc) / bi.tsc_per_ms; }
+u64 uptime_us(void) {
+    u64 t = rdtsc() - boot_tsc;
+    return (t / bi.tsc_per_ms) * 1000 + (t % bi.tsc_per_ms) * 1000 / bi.tsc_per_ms;
+}
 u64 realtime_sec(void) { return boot_epoch + uptime_ms() / 1000; }
+u64 realtime_us(void) { return boot_epoch * 1000000 + uptime_us(); }
+void set_realtime(u64 sec) { boot_epoch = sec - uptime_ms() / 1000; }
 
 void tk_poweroff(int reboot) {
     if (!reboot) {
@@ -115,7 +121,7 @@ u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
     bi.image_base = *(u64 *)(li + 64);
     bi.image_size = *(u64 *)(li + 72);
     void *dev = *(void **)(li + 24);
-    if (bi.image_base < USER_HI && bi.image_base + bi.image_size > USER_LO) {
+    if (bi.image_base < ULOW_HI && bi.image_base + bi.image_size > ULOW_LO) {
         say("loader image overlaps user window; cannot continue\n");
         return 1;
     }
@@ -151,9 +157,9 @@ u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
         if (d->type == 7 || d->type == 1 || d->type == 2 || d->type == 3 || d->type == 4) total += d->pages * 4096;
         if (d->type != 7) continue;
         /* candidate pieces on either side of the user window (identity map must not overlap it) */
-        u64 ls = s < 0x100000 ? 0x100000 : s, le = e < USER_LO ? e : USER_LO;
+        u64 ls = s < 0x100000 ? 0x100000 : s, le = e < ULOW_LO ? e : ULOW_LO;
         if (le > ls && le - ls > bestsz) best = ls, bestsz = le - ls;
-        u64 hs = s < USER_HI ? USER_HI : s;
+        u64 hs = s < ULOW_HI ? ULOW_HI : s;
         if (e > hs && e - hs > bestsz) best = hs, bestsz = e - hs;
     }
     bi.ram_bytes = total;

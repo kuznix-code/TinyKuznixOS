@@ -1,103 +1,200 @@
-/* tksh - tiny shell for TinyKuznixOS (single-tasking: external commands replace the shell; the kernel restarts it) */
-#include "ulib.h"
+/* tksh - small POSIX-ish shell: quotes, $VAR/$?, pipelines, < > >> 2>, && || ; &, cd/export/exit/..., history-less line editing via the tty */
+#define _GNU_SOURCE
+#include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
-static char line[256], *argv_[32], cwdbuf[128];
+#define MAXW 128
+static int last;
 
-static int split(char *s) {
-    int n = 0;
-    while (*s) {
-        while (*s == ' ' || *s == '\t' || *s == '\n') *s++ = 0;
-        if (!*s) break;
-        if (n < 31) argv_[n++] = s;
-        while (*s && *s != ' ' && *s != '\t' && *s != '\n') s++;
+struct cmd { char *argv[MAXW]; int argc; char *in, *out, *err; int app, bg; };
+
+static void expand(const char *s, char *o, size_t max) {
+    size_t n = 0;
+    for (; *s && n + 1 < max; s++) {
+        if (*s == '$' && (isalpha((unsigned char)s[1]) || s[1] == '_' || s[1] == '?' || s[1] == '{')) {
+            char name[64]; int k = 0, br = s[1] == '{';
+            s += 1 + br;
+            if (*s == '?') name[k++] = *s++;
+            else while ((isalnum((unsigned char)*s) || *s == '_') && k < 63) name[k++] = *s++;
+            name[k] = 0;
+            if (br && *s == '}') s++;
+            s--;
+            char tmp[16];
+            const char *v;
+            if (!strcmp(name, "?")) { snprintf(tmp, sizeof tmp, "%d", last); v = tmp; } else v = getenv(name);
+            while (v && *v && n + 1 < max) o[n++] = *v++;
+        } else o[n++] = *s;
     }
-    argv_[n] = 0;
+    o[n] = 0;
+}
+
+/* tokenizer: returns next token in tok (words keep quotes resolved); ops are returned as their own tokens with *isop=1 */
+static const char *lex(const char *p, char *tok, int *isop, int *quoted) {
+    while (*p == ' ' || *p == '\t') p++;
+    *isop = 0; *quoted = 0;
+    if (!*p) return NULL;
+    if (*p == '#') return NULL;
+    if (strchr("|&;<>", *p)) {
+        int i = 0; tok[i++] = *p;
+        if ((*p == '|' || *p == '&' || *p == '>') && p[1] == *p) tok[i++] = *++p;
+        tok[i] = 0; *isop = 1; return p + 1;
+    }
+    char raw[512]; int n = 0;
+    while (*p && !strchr(" \t|&;<>", *p) && n < 500) {
+        if (*p == '\'') { *quoted = 1; p++; while (*p && *p != '\'') raw[n++] = *p++, raw[n - 1] = raw[n - 1] == '$' ? 1 : raw[n - 1]; if (*p) p++; }
+        else if (*p == '"') { *quoted = 1; p++; while (*p && *p != '"') { if (*p == '\\' && p[1]) p++; raw[n++] = *p++; } if (*p) p++; }
+        else if (*p == '\\' && p[1]) { p++; raw[n++] = *p++; }
+        else raw[n++] = *p++;
+    }
+    raw[n] = 0;
+    char ex[512]; expand(raw, ex, sizeof ex);
+    for (char *q = ex; *q; q++) if (*q == 1) *q = '$';
+    strcpy(tok, ex);
+    return p;
+}
+
+static int builtin(struct cmd *c) {
+    char **a = c->argv;
+    if (!c->argc) return 1;
+    if (!strcmp(a[0], "cd")) { const char *d = a[1] ? a[1] : getenv("HOME"); if (!d) d = "/"; if (chdir(d)) { fprintf(stderr, "cd: %s: %s\n", d, strerror(errno)); last = 1; } else last = 0; return 1; }
+    if (!strcmp(a[0], "exit")) exit(a[1] ? atoi(a[1]) : last);
+    if (!strcmp(a[0], "export")) { for (int i = 1; i < c->argc; i++) { char *e = strchr(a[i], '='); if (e) { *e = 0; setenv(a[i], e + 1, 1); } } last = 0; return 1; }
+    if (!strcmp(a[0], "unset")) { for (int i = 1; i < c->argc; i++) unsetenv(a[i]); last = 0; return 1; }
+    if (!strcmp(a[0], "pwd")) { char b[512]; if (getcwd(b, sizeof b)) puts(b); last = 0; return 1; }
+    if (!strcmp(a[0], "exec") && c->argc > 1) { execvp(a[1], a + 1); perror(a[1]); last = 127; return 1; }
+    if (!strcmp(a[0], ":") || !strcmp(a[0], "true")) { last = 0; return 1; }
+    if (!strcmp(a[0], "false")) { last = 1; return 1; }
+    if (!strcmp(a[0], "help")) { puts("tksh builtins: cd exit export unset pwd exec true false help. Programs are searched in $PATH. Supports | < > >> 2> && || ; &, quotes, $VAR, $?"); last = 0; return 1; }
+    return 0;
+}
+
+static void redir(const char *path, int fd, int flags) {
+    int f = open(path, flags, 0644);
+    if (f < 0) { fprintf(stderr, "tksh: %s: %s\n", path, strerror(errno)); _exit(1); }
+    dup2(f, fd); close(f);
+}
+
+/* run a pipeline of n commands; returns exit status of the last (or 0 if backgrounded) */
+static int run_pipe(struct cmd *cs, int n) {
+    if (n == 1 && !cs[0].in && !cs[0].out && !cs[0].err && builtin(&cs[0])) return last;
+    pid_t pids[16]; int prev = -1;
+    for (int i = 0; i < n; i++) {
+        int fd[2] = {-1, -1};
+        if (i < n - 1 && pipe(fd)) { perror("pipe"); return 1; }
+        pid_t p = fork();
+        if (p < 0) { perror("fork"); return 1; }
+        if (!p) {
+            signal(SIGINT, SIG_DFL); signal(SIGQUIT, SIG_DFL); signal(SIGTSTP, SIG_DFL);
+            if (prev >= 0) { dup2(prev, 0); close(prev); }
+            if (fd[1] >= 0) { dup2(fd[1], 1); close(fd[0]); close(fd[1]); }
+            if (cs[i].in) redir(cs[i].in, 0, O_RDONLY);
+            if (cs[i].out) redir(cs[i].out, 1, O_WRONLY | O_CREAT | (cs[i].app ? O_APPEND : O_TRUNC));
+            if (cs[i].err) redir(cs[i].err, 2, O_WRONLY | O_CREAT | O_TRUNC);
+            if (builtin(&cs[i])) _exit(last);
+            execvp(cs[i].argv[0], cs[i].argv);
+            fprintf(stderr, "tksh: %s: %s\n", cs[i].argv[0], errno == ENOENT ? "command not found" : strerror(errno));
+            _exit(errno == ENOENT ? 127 : 126);
+        }
+        pids[i] = p;
+        if (prev >= 0) close(prev);
+        if (fd[1] >= 0) close(fd[1]);
+        prev = fd[0];
+    }
+    if (cs[n - 1].bg) { printf("[bg] %d\n", pids[n - 1]); return 0; }
+    int st = 0;
+    for (int i = 0; i < n; i++) {
+        int s; while (waitpid(pids[i], &s, 0) < 0 && errno == EINTR);
+        if (i == n - 1) st = s;
+    }
+    if (WIFSIGNALED(st)) { if (WTERMSIG(st) != SIGINT) fprintf(stderr, "%s\n", strsignal(WTERMSIG(st))); return 128 + WTERMSIG(st); }
+    return WEXITSTATUS(st);
+}
+
+static void run_line(const char *line) {
+    char tok[512]; int isop, q;
+    struct cmd cs[16]; int n = 0; memset(cs, 0, sizeof cs);
+    char store[MAXW * 16][1]; (void)store;
+    const char *p = line;
+    int cond = 0; /* 0 always run, 1 run if last==0 (&&), 2 run if last!=0 (||) */
+    int skipping = 0;
+    int pending_redir = 0; /* 1 '<', 2 '>', 3 '>>', 4 '2>' (via "2" word before '>') */
+    for (;;) {
+        const char *np = lex(p, tok, &isop, &q);
+        int end = !np;
+        int sep = 0;
+        if (!end && isop) {
+            if (!strcmp(tok, "<")) { pending_redir = 1; p = np; continue; }
+            if (!strcmp(tok, ">")) { pending_redir = 2; p = np; continue; }
+            if (!strcmp(tok, ">>")) { pending_redir = 3; p = np; continue; }
+            if (!strcmp(tok, "|")) { if (n < 15) n++; p = np; continue; }
+            sep = 1;
+        }
+        if (!end && !isop) {
+            struct cmd *c = &cs[n];
+            if (pending_redir) {
+                char *d = strdup(tok);
+                if (pending_redir == 1) c->in = d; else if (pending_redir == 2 || pending_redir == 3) { if (c->argc && !strcmp(c->argv[c->argc - 1], "2") && pending_redir == 2) { c->argc--; free(c->argv[c->argc]); c->err = d; } else { c->out = d; c->app = pending_redir == 3; } }
+                pending_redir = 0;
+            } else if (c->argc < MAXW - 1) c->argv[c->argc++] = strdup(tok);
+            p = np; continue;
+        }
+        /* end of a pipeline: ; && || & or end of line */
+        int bg = sep && !strcmp(tok, "&");
+        int ncmd = n + (cs[n].argc ? 1 : 0);
+        if (ncmd > 0 && !skipping) { cs[ncmd - 1].bg = bg; last = run_pipe(cs, ncmd); }
+        for (int i = 0; i < 16; i++) { for (int j = 0; j < cs[i].argc; j++) free(cs[i].argv[j]); free(cs[i].in); free(cs[i].out); free(cs[i].err); }
+        memset(cs, 0, sizeof cs); n = 0;
+        if (end) break;
+        if (sep && !strcmp(tok, "&&")) skipping = last != 0;
+        else if (sep && !strcmp(tok, "||")) skipping = last == 0;
+        else skipping = 0;
+        (void)cond;
+        p = np;
+    }
+}
+
+static int read_line(char *buf, int max, const char *prompt) {
+    if (isatty(0)) { fputs(prompt, stdout); fflush(stdout); }
+    int n = 0, c;
+    while (n < max - 1) {
+        char ch; int r = read(0, &ch, 1);
+        if (r < 0 && errno == EINTR) { n = 0; fputs("\n", stdout); if (isatty(0)) { fputs(prompt, stdout); fflush(stdout); } continue; }
+        if (r <= 0) return n ? (buf[n] = 0, 1) : -1;
+        c = ch;
+        if (c == '\n') break;
+        buf[n++] = (char)c;
+    }
+    buf[n] = 0;
     return n;
 }
 
-static void cat(const char *path) {
-    int fd = sc2(2, path, 0);
-    if (fd < 0) { puts_("cat: cannot open "); puts_(path); puts_("\n"); return; }
-    char b[512]; long n;
-    while ((n = sc3(0, fd, b, sizeof b)) > 0) wr(1, b, n);
-    sc1(3, fd);
-}
-
-static void ls(const char *path) {
-    int fd = sc3(2, path, 0x10000, 0);
-    if (fd < 0) { puts_("ls: cannot open "); puts_(path); puts_("\n"); return; }
-    char b[1024]; long n;
-    while ((n = sc3(217, fd, b, sizeof b)) > 0) {
-        for (long o = 0; o < n;) {
-            u16 rl = *(u16 *)(b + o + 16); char *nm = b + o + 19;
-            if (nm[0] != '.' || (nm[1] && !(nm[1] == '.' && !nm[2]))) {
-                if (b[o + 18] == 4) puts_("\x1b[94m");
-                puts_(nm);
-                if (b[o + 18] == 4) puts_("/\x1b[0m");
-                puts_("  ");
-            }
-            o += rl;
-        }
+int main(int argc, char **argv) {
+    signal(SIGINT, SIG_IGN); signal(SIGQUIT, SIG_IGN); signal(SIGTSTP, SIG_IGN); signal(SIGTTOU, SIG_IGN);
+    if (!getenv("PATH")) setenv("PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", 1);
+    if (!getenv("HOME")) setenv("HOME", "/", 1);
+    setenv("SHELL", "tksh", 1);
+    if (argc > 2 && !strcmp(argv[1], "-c")) { run_line(argv[2]); return last; }
+    if (argc > 1) {
+        int f = open(argv[1], O_RDONLY);
+        if (f < 0) { perror(argv[1]); return 127; }
+        dup2(f, 0); close(f);
     }
-    puts_("\n");
-    sc1(3, fd);
-}
-
-static int try_exec(const char *p, char **av) {
-    long r = sc3(59, p, av, 0);
-    return (int)r;
-}
-
-static void run(char **av) {
-    if (av[0][0] == '/' || av[0][0] == '.') {
-        if (try_exec(av[0], av) == -2) { puts_(av[0]); puts_(": not found\n"); } else { puts_(av[0]); puts_(": cannot execute\n"); }
-        return;
-    }
-    static const char *dirs[] = {"/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/", 0};
-    char p[160];
-    for (int i = 0; dirs[i]; i++) {
-        u64 k = 0;
-        for (const char *d = dirs[i]; *d; d++) p[k++] = *d;
-        for (const char *d = av[0]; *d && k < 150; d++) p[k++] = *d;
-        p[k] = 0;
-        long r = try_exec(p, av);
-        if (r != -2) { puts_(av[0]); puts_(": cannot execute\n"); return; }
-    }
-    puts_(av[0]); puts_(": command not found\n");
-}
-
-int main(void) {
-    puts_("\x1b[92mWelcome to TinyKuznixOS.\x1b[0m Type 'help'.\n");
+    char line[1024], prompt[600], cwd[400];
+    if (isatty(0)) puts("TinyKuznixOS tksh - type 'help' for builtins, 'tkfetch' for system info");
     for (;;) {
-        long l = sc1(79, 0);
-        (void)l;
-        sc2(79, cwdbuf, sizeof cwdbuf);
-        puts_("\x1b[92mroot@tinykuznix\x1b[0m:\x1b[94m"); puts_(cwdbuf); puts_("\x1b[0m# ");
-        long n = sc3(0, 0, line, sizeof line - 1);
-        if (n <= 0) continue;
-        line[n] = 0;
-        int ac = split(line);
-        if (!ac) continue;
-        char *c = argv_[0];
-        if (!scmp(c, "help")) {
-            puts_("builtins: help echo ls cat cd pwd uname free uptime clear reboot poweroff\n"
-                  "other commands are looked up in /bin, /usr/bin, /sbin (e.g. gfxdemo, hello, busybox applets)\n"
-                  "note: running a program replaces the shell; it comes back when the program exits.\n");
-        } else if (!scmp(c, "echo")) { for (int i = 1; i < ac; i++) { puts_(argv_[i]); puts_(i + 1 < ac ? " " : ""); } puts_("\n"); }
-        else if (!scmp(c, "ls")) ls(ac > 1 ? argv_[1] : ".");
-        else if (!scmp(c, "cat")) { for (int i = 1; i < ac; i++) cat(argv_[i]); }
-        else if (!scmp(c, "cd")) { if (sc1(80, ac > 1 ? argv_[1] : "/") < 0) puts_("cd: no such directory\n"); }
-        else if (!scmp(c, "pwd")) { puts_(cwdbuf); puts_("\n"); }
-        else if (!scmp(c, "clear")) puts_("\x1b[2J\x1b[H");
-        else if (!scmp(c, "uname")) { char u[390]; sc1(63, u); puts_(u); puts_(" "); puts_(u + 65 * 2); puts_(" "); puts_(u + 65 * 4); puts_("\n"); }
-        else if (!scmp(c, "free")) { u64 s[14]; sc1(99, s); puts_("total "); putu(s[4] >> 10); puts_(" kB, free "); putu(s[5] >> 10); puts_(" kB\n"); }
-        else if (!scmp(c, "uptime")) { u64 s[14]; sc1(99, s); puts_("up "); putu(s[0]); puts_(" s\n"); }
-        else if (!scmp(c, "reboot")) sc(169, 0, 0, 0x01234567, 0, 0, 0);
-        else if (!scmp(c, "poweroff") || !scmp(c, "halt")) sc(169, 0, 0, 0x4321FEDC, 0, 0, 0);
-        else run(argv_);
+        if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "?");
+        snprintf(prompt, sizeof prompt, "\033[1;32m%s@tinykuznix\033[0m:\033[1;34m%s\033[0m%s ", getuid() ? "user" : "root", cwd, getuid() ? "$" : "#");
+        int n = read_line(line, sizeof line, prompt);
+        if (n < 0) { if (isatty(0)) { puts("exit"); } break; }
+        if (n) run_line(line);
     }
-}
-
-__attribute__((naked, noreturn)) void _start(void) {
-    __asm__ volatile("xorl %ebp,%ebp\n andq $-16,%rsp\n call main\n movl %eax,%edi\n movl $231,%eax\n syscall\n");
+    return last;
 }

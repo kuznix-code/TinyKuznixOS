@@ -1,0 +1,4 @@
+description=Show message of the day
+type=oneshot
+target=multi-user
+exec=cat /etc/motd

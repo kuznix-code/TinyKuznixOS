@@ -41,10 +41,54 @@ int strncmp(const char *a, const char *b, u64 n) {
     return 0;
 }
 
+void *memchr(const void *s, int c, u64 n) {
+    const u8 *p = s;
+    for (u64 i = 0; i < n; i++)
+        if (p[i] == (u8)c) return (void *)(p + i);
+    return NULL;
+}
+u64 strnlen(const char *s, u64 n) {
+    u64 i = 0;
+    while (i < n && s[i]) i++;
+    return i;
+}
+char *strcpy(char *d, const char *s) {
+    char *r = d;
+    while ((*d++ = *s++)) { }
+    return r;
+}
+char *strncpy0(char *d, const char *s, u64 n) {
+    if (!n) return d;
+    u64 i = 0;
+    for (; i + 1 < n && s[i]; i++) d[i] = s[i];
+    d[i] = 0;
+    return d;
+}
+char *strchr(const char *s, int c) {
+    for (;; s++) {
+        if (*s == (char)c) return (char *)s;
+        if (!*s) return NULL;
+    }
+}
+char *strrchr(const char *s, int c) {
+    const char *r = NULL;
+    for (;; s++) {
+        if (*s == (char)c) r = s;
+        if (!*s) return (char *)r;
+    }
+}
+char *kstrdup(const char *s) {
+    u64 n = strlen(s) + 1;
+    char *p = kmalloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
 /* MSVC-ABI stack probe stub (we never use large stack frames) */
 __asm__(".text\n.globl __chkstk\n__chkstk:\n\tret\n");
 
 /* ---- serial (COM1) ---- */
+static int serial_present;
 void serial_init(void) {
     outb(0x3F9, 0x00);
     outb(0x3FB, 0x80);
@@ -53,10 +97,18 @@ void serial_init(void) {
     outb(0x3FB, 0x03);
     outb(0x3FA, 0xC7);
     outb(0x3FC, 0x0B);
+    /* a real UART echoes the scratch register; a floating bus reads back 0xFF */
+    outb(0x3FF, 0xA5);
+    serial_present = inb(0x3FF) == 0xA5 && (inb(0x3FD) != 0xFF);
 }
 void serial_putc(char c) {
     for (int i = 0; i < 20000 && !(inb(0x3FD) & 0x20); i++) cpu_relax();
     outb(0x3F8, (u8)c);
+}
+int serial_getc(void) {
+    if (!serial_present) return -1;
+    if (inb(0x3FD) & 1) return inb(0x3F8);
+    return -1;
 }
 
 /* ---- printf ---- */
@@ -157,4 +209,21 @@ void panic(const char *msg) {
     term_write("\x1b[0m\n", 5);
     tk_halt();
     for (;;) __asm__ volatile("hlt");
+}
+
+void boot_ok(const char *fmt, ...) {
+    char b[200];
+    va_list ap;
+    va_start(ap, fmt);
+    kvsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    klog("[ \x1b[92m OK \x1b[0m ] %s\n", b);
+}
+void boot_warn(const char *fmt, ...) {
+    char b[200];
+    va_list ap;
+    va_start(ap, fmt);
+    kvsnprintf(b, sizeof b, fmt, ap);
+    va_end(ap);
+    klog("[\x1b[93mWARN\x1b[0m ] %s\n", b);
 }

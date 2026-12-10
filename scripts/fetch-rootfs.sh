@@ -13,4 +13,4 @@ curl -fsSL -o build/dl/$FILE "$BASE/$FILE"
 curl -fsSL -o build/dl/$FILE.sha256 "$BASE/$FILE.sha256" && (cd build/dl && sha256sum -c $FILE.sha256)
 rm -rf "$DEST" && mkdir -p "$DEST" && tar -xzf build/dl/$FILE -C "$DEST"
 echo "Alpine $VER ($A) unpacked to $DEST; build with: make ROOTFS=$DEST"
-echo "NOTE: Alpine's busybox needs fork/pipe, which the shim does not implement yet (see docs/ROADMAP)."
+

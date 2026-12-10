@@ -265,6 +265,12 @@ void gui_mouse(int dx, int dy, int btn) {
     mouse_show();
 }
 
+void gui_mouse_abs(int x, int y, int btn) {
+    if (!gui_on || !cells) return;
+    gui_mouse(x - mx, y - my, btn);
+}
+int gui_enabled(void) { return gui_on; }
+
 static u64 last_bar;
 void gui_idle(void) {
     input_poll();

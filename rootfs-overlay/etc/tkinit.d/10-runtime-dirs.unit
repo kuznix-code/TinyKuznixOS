@@ -1,0 +1,4 @@
+description=Create runtime directories
+type=oneshot
+target=basic
+exec=mkdir -p /var/log /var/run /var/tmp /root /home
