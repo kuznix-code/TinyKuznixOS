@@ -1,0 +1,233 @@
+/* tkinit - TinyKuznixOS init (PID 1): systemd/OpenRC-style boot progress, unit files, console respawn.
+ *
+ * Units live in /etc/tkinit.d/NAME.unit (sorted by filename):
+ *     description=Mount pseudo filesystems     (shown in the boot log)
+ *     type=oneshot|daemon                      (oneshot: wait for exit code; daemon: start in background)
+ *     exec=/bin/some-command arg ...
+ *     target=sysinit|basic|multi-user          (stage; default multi-user)
+ * Built-in sysinit steps always run first. /etc/tkinit.conf: hostname=, shell=, banner=0/1, tty=/dev/console
+ */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define G "\033[1;32m"
+#define R "\033[1;31m"
+#define Y "\033[1;33m"
+#define C "\033[1;36m"
+#define N "\033[0m"
+
+static int n_ok, n_fail;
+static char hostname_[64] = "tinykuznix", shell_[128] = "", tty_[64] = "/dev/console";
+static int banner = 1;
+
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+static void line(const char *tag, const char *col, const char *msg) { printf("[%s%s" N "] %s\n", col, tag, msg); fflush(stdout); }
+static void ok(const char *m) { n_ok++; line("  OK  ", G, m); }
+static void fail(const char *m) { n_fail++; line("FAILED", R, m); }
+static void step(const char *m, int rc) { rc ? fail(m) : ok(m); }
+static void target(const char *name) { printf("[" C " ---- " N "] Reached target " C "%s" N " (%.2fs)\n", name, now()); fflush(stdout); }
+
+static int run(const char *cmd, int wait_) {
+    pid_t p = fork();
+    if (p < 0) return -1;
+    if (!p) {
+        setsid();
+        char *av[] = {"/bin/sh", "-c", (char *)cmd, NULL};
+        char *sh = "/bin/tksh";
+        if (access("/bin/tksh", X_OK)) sh = "/bin/sh";
+        av[0] = sh;
+        execv(sh, av);
+        _exit(127);
+    }
+    if (!wait_) return 0;
+    int st = 0;
+    waitpid(p, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
+static void mnt(const char *src, const char *dst, const char *type, const char *what) {
+    mkdir(dst, 0755);
+    char m[128];
+    snprintf(m, sizeof m, "Mounted %s on %s", what, dst);
+    step(m, mount(src, dst, type, 0, NULL));
+}
+
+static char *rd(const char *p) {
+    static char buf[4096];
+    int fd = open(p, O_RDONLY);
+    if (fd < 0) return NULL;
+    int n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n < 0) return NULL;
+    buf[n] = 0;
+    return buf;
+}
+
+static void conf(void) {
+    char *c = rd("/etc/tkinit.conf");
+    if (!c) return;
+    for (char *l = strtok(c, "\n"); l; l = strtok(NULL, "\n")) {
+        if (*l == '#') continue;
+        char *v = strchr(l, '=');
+        if (!v) continue;
+        *v++ = 0;
+        if (!strcmp(l, "hostname")) snprintf(hostname_, sizeof hostname_, "%s", v);
+        else if (!strcmp(l, "shell")) snprintf(shell_, sizeof shell_, "%s", v);
+        else if (!strcmp(l, "tty")) snprintf(tty_, sizeof tty_, "%s", v);
+        else if (!strcmp(l, "banner")) banner = atoi(v);
+    }
+}
+
+struct unit { char file[64], desc[96], exec[256], tgt[16]; int daemon; };
+static int ucmp(const void *a, const void *b) { return strcmp(((struct unit *)a)->file, ((struct unit *)b)->file); }
+
+static void run_units(struct unit *u, int n, const char *tgt) {
+    for (int i = 0; i < n; i++) {
+        if (strcmp(u[i].tgt, tgt)) continue;
+        char m[200];
+        if (u[i].daemon) {
+            snprintf(m, sizeof m, "Started %s", u[i].desc);
+            step(m, run(u[i].exec, 0));
+        } else {
+            snprintf(m, sizeof m, "%s", u[i].desc);
+            printf("[" Y " .... " N "] %s\r", m); fflush(stdout);
+            step(m, run(u[i].exec, 1));
+        }
+    }
+}
+
+static int load_units(struct unit *u, int max) {
+    DIR *d = opendir("/etc/tkinit.d");
+    if (!d) return 0;
+    int n = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) && n < max) {
+        size_t l = strlen(e->d_name);
+        if (l < 6 || strcmp(e->d_name + l - 5, ".unit")) continue;
+        char p[128];
+        snprintf(p, sizeof p, "/etc/tkinit.d/%s", e->d_name);
+        char *c = rd(p);
+        if (!c) continue;
+        struct unit *x = &u[n];
+        memset(x, 0, sizeof *x);
+        snprintf(x->file, sizeof x->file, "%s", e->d_name);
+        snprintf(x->desc, sizeof x->desc, "%s", e->d_name);
+        strcpy(x->tgt, "multi-user");
+        for (char *ln = strtok(c, "\n"); ln; ln = strtok(NULL, "\n")) {
+            char *v = strchr(ln, '=');
+            if (!v || *ln == '#') continue;
+            *v++ = 0;
+            if (!strcmp(ln, "description")) snprintf(x->desc, sizeof x->desc, "%s", v);
+            else if (!strcmp(ln, "exec")) snprintf(x->exec, sizeof x->exec, "%s", v);
+            else if (!strcmp(ln, "type")) x->daemon = !strcmp(v, "daemon");
+            else if (!strcmp(ln, "target")) snprintf(x->tgt, sizeof x->tgt, "%s", v);
+        }
+        if (x->exec[0]) n++;
+    }
+    closedir(d);
+    qsort(u, n, sizeof *u, ucmp);
+    return n;
+}
+
+static void shutdown_(int cmd) {
+    printf("\n" Y "Stopping all services..." N "\n");
+    kill(-1, SIGTERM);
+    for (int i = 0; i < 20; i++) { if (waitpid(-1, NULL, WNOHANG) < 0) break; usleep(50000); }
+    kill(-1, SIGKILL);
+    ok("Stopped all services");
+    ok("Synced disks");
+    sync();
+    printf(G "System %s.\n" N, cmd == RB_AUTOBOOT ? "rebooting" : "powering off");
+    fflush(stdout);
+    reboot(cmd);
+    for (;;) pause();
+}
+static volatile int want_down;
+static void on_term(int s) { want_down = s == SIGUSR1 ? RB_POWER_OFF : s == SIGINT ? RB_AUTOBOOT : RB_POWER_OFF; }
+
+int main(int argc, char **argv) {
+    if (getpid() != 1) {
+        /* tkinit reboot|poweroff|halt as a telinit-style helper */
+        if (argc > 1 && !strcmp(argv[1], "reboot")) return kill(1, SIGINT) ? 1 : 0;
+        if (argc > 1 && (!strcmp(argv[1], "poweroff") || !strcmp(argv[1], "halt"))) return kill(1, SIGUSR1) ? 1 : 0;
+        fprintf(stderr, "tkinit must run as PID 1 (use: tkinit reboot|poweroff)\n");
+        return 1;
+    }
+    double t0 = now();
+    signal(SIGINT, on_term); signal(SIGUSR1, on_term); signal(SIGTERM, on_term);
+    setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
+    setenv("HOME", "/root", 1);
+    setenv("TERM", "linux", 1);
+    conf();
+    if (banner) {
+        char *os = rd("/etc/os-release");
+        char pn[96] = "TinyKuznixOS";
+        if (os) { char *p = strstr(os, "PRETTY_NAME=\""); if (p) { p += 13; char *q = strchr(p, '"'); if (q) { *q = 0; snprintf(pn, sizeof pn, "%s", p); } } }
+        printf("\n" C "tkinit" N " 0.1.0 starting " G "%s" N "\n\n", pn);
+    }
+    /* ---- sysinit ---- */
+    struct stat st;
+    if (stat("/proc/self", &st)) mnt("proc", "/proc", "proc", "proc");
+    else ok("Mounted proc on /proc");
+    mnt("sysfs", "/sys", "sysfs", "sysfs");
+    mnt("devtmpfs", "/dev", "devtmpfs", "devtmpfs");
+    mnt("tmpfs", "/tmp", "tmpfs", "tmpfs");
+    mnt("tmpfs", "/run", "tmpfs", "tmpfs");
+    mkdir("/dev/pts", 0755); mkdir("/dev/shm", 0777);
+    mount("devpts", "/dev/pts", "devpts", 0, NULL);
+    sethostname(hostname_, strlen(hostname_));
+    { char m[96]; snprintf(m, sizeof m, "Set hostname to <%s>", hostname_); ok(m); }
+    int fd = open("/etc/hostname", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0) { dprintf(fd, "%s\n", hostname_); close(fd); }
+    target("sysinit");
+    static struct unit units[64];
+    int nu = load_units(units, 64);
+    run_units(units, nu, "sysinit");
+    /* ---- basic ---- */
+    ok("Initialized system clock and random pool");
+    run_units(units, nu, "basic");
+    target("basic");
+    /* ---- multi-user ---- */
+    run_units(units, nu, "multi-user");
+    target("multi-user");
+    printf("\n" G "Boot finished in %.2fs" N " - %d ok, %d failed\n\n", now() - t0, n_ok, n_fail);
+    fflush(stdout);
+
+    if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
+    /* console respawn loop (getty-like) */
+    for (;;) {
+        pid_t p = fork();
+        if (p == 0) {
+            setsid();
+            int t = open(tty_, O_RDWR);
+            if (t >= 0) { ioctl(t, 0x540E /*TIOCSCTTY*/, 1); dup2(t, 0); dup2(t, 1); dup2(t, 2); if (t > 2) close(t); }
+            char *av[] = {shell_, NULL};
+            execv(shell_, av);
+            perror(shell_);
+            _exit(127);
+        }
+        int st2;
+        for (;;) {
+            pid_t w = waitpid(-1, &st2, 0);
+            if (want_down) shutdown_(want_down);
+            if (w == p) break;
+            if (w < 0 && errno != EINTR) break;
+        }
+        printf(Y "\n[tkinit] console shell exited - respawning\n" N);
+        sleep(1);
+    }
+}

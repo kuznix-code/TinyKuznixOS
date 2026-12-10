@@ -1,7 +1,10 @@
-/* TinyKuznixOS - x86_64 CPU setup: GDT/TSS, IDT, SYSCALL entry, ring-3 entry/exit */
+/* TinyKuznixOS - x86_64 CPU setup: GDT/TSS, IDT, SYSCALL entry, context switch, LAPIC timer, exception handling */
 #include "../../tk.h"
 
-u64 tk_kstack_top, tk_user_rsp, tk_kctx_rsp, tk_exit_code;
+u64 tk_kstack_top, tk_user_rsp;
+volatile int tk_in_syscall;
+volatile u64 tk_ticks;
+int tk_have_ticks;
 
 struct gdtr {
     u16 lim;
@@ -25,7 +28,8 @@ static struct idtent idt[256] __attribute__((aligned(16)));
 
 extern u64 exc_table[32];
 void tk_syscall_entry(void);
-void tk_run_user_asm_marker(void);
+void irq_timer_stub(void);
+void irq_default_stub(void);
 
 /* ---------------- assembly ---------------- */
 __asm__(
@@ -40,6 +44,10 @@ __asm__(
     "EXC 8,1\nEXC 9,0\nEXC 10,1\nEXC 11,1\nEXC 12,1\nEXC 13,1\nEXC 14,1\nEXC 15,0\n"
     "EXC 16,0\nEXC 17,1\nEXC 18,0\nEXC 19,0\nEXC 20,0\nEXC 21,1\nEXC 22,0\nEXC 23,0\n"
     "EXC 24,0\nEXC 25,0\nEXC 26,0\nEXC 27,0\nEXC 28,0\nEXC 29,1\nEXC 30,1\nEXC 31,0\n"
+    ".globl irq_timer_stub\n"
+    "irq_timer_stub:\n pushq $0\n pushq $0x40\n jmp exc_common\n"
+    ".globl irq_default_stub\n"
+    "irq_default_stub:\n pushq $0\n pushq $0xFFFF\n jmp exc_common\n"
     "exc_common:\n"
     " pushq %rax\n pushq %rcx\n pushq %rdx\n pushq %rbx\n pushq %rbp\n pushq %rsi\n pushq %rdi\n"
     " pushq %r8\n pushq %r9\n pushq %r10\n pushq %r11\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
@@ -60,75 +68,189 @@ __asm__(
     " .quad exc\\n\n"
     ".endr\n"
     ".text\n"
-    /* SYSCALL entry: build struct sysregs {user_rsp,r11,rcx,r9,r8,r10,rdx,rsi,rdi,rax} on kernel stack */
+    /* SYSCALL entry: build struct regs (every GPR) on the current task's kernel stack */
     ".globl tk_syscall_entry\n"
     "tk_syscall_entry:\n"
     " movq %rsp, tk_user_rsp(%rip)\n"
     " movq tk_kstack_top(%rip), %rsp\n"
-    " pushq %rax\n pushq %rdi\n pushq %rsi\n pushq %rdx\n pushq %r10\n pushq %r8\n pushq %r9\n"
-    " pushq %rcx\n pushq %r11\n"
     " pushq tk_user_rsp(%rip)\n"
+    " pushq %r11\n pushq %rcx\n pushq %rax\n pushq %rdi\n pushq %rsi\n pushq %rdx\n pushq %r10\n pushq %r8\n pushq %r9\n"
+    " pushq %rbp\n pushq %rbx\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
+    " cld\n"
     " movq %rsp, %rcx\n"
     " subq $32, %rsp\n"
     " call tk_syscall_c\n"
     " addq $32, %rsp\n"
-    " popq tk_user_rsp(%rip)\n"
-    " popq %r11\n popq %rcx\n popq %r9\n popq %r8\n popq %r10\n popq %rdx\n popq %rsi\n popq %rdi\n popq %rax\n"
-    " movl $2, %r11d\n" /* user runs with IF=0 */
-    " movq tk_user_rsp(%rip), %rsp\n"
+    ".globl tk_ret_user_entry\n"
+    "tk_ret_user_entry:\n" /* rsp -> struct regs */
+    " popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %rbx\n popq %rbp\n popq %r9\n popq %r8\n popq %r10\n"
+    " popq %rdx\n popq %rsi\n popq %rdi\n popq %rax\n popq %rcx\n popq %r11\n"
+    " popq %rsp\n"
     " sysretq\n"
-    /* tk_run_user(entry=rcx, usp=rdx): enter ring 3; returns when tk_exit_to_kernel runs */
-    ".globl tk_run_user\n"
-    "tk_run_user:\n"
-    " pushq %rbx\n pushq %rbp\n pushq %rdi\n pushq %rsi\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
-    " movq %rsp, tk_kctx_rsp(%rip)\n"
-    " pushq $0x23\n pushq %rdx\n pushq $2\n pushq $0x2b\n pushq %rcx\n"
-    " xorl %edx, %edx\n xorl %eax, %eax\n"
+    /* tk_ret_user(regs): return to user mode from an arbitrary kernel context */
+    ".globl tk_ret_user\n"
+    "tk_ret_user:\n"
+    " movq %rcx, %rsp\n"
+    " jmp tk_ret_user_entry\n"
+    /* tk_iret_asm(struct exc_regs *src): rebuild the 22-qword frame at the top of the task's kernel stack, iretq */
+    ".globl tk_iret_asm\n"
+    "tk_iret_asm:\n"
+    " movq %rcx, %rsi\n"
+    " movq tk_kstack_top(%rip), %rsp\n"
+    " subq $176, %rsp\n"
+    " movq %rsp, %rdi\n"
+    " movl $22, %ecx\n"
+    " cld\n"
+    " rep movsq\n"
+    " popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %r11\n popq %r10\n popq %r9\n popq %r8\n"
+    " popq %rdi\n popq %rsi\n popq %rbp\n popq %rbx\n popq %rdx\n popq %rcx\n popq %rax\n"
+    " addq $16, %rsp\n"
     " iretq\n"
-    ".globl tk_exit_to_kernel\n"
-    "tk_exit_to_kernel:\n"
-    " movq tk_kctx_rsp(%rip), %rsp\n"
-    " popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %rsi\n popq %rdi\n popq %rbp\n popq %rbx\n"
-    " movq tk_exit_code(%rip), %rax\n"
+    /* tk_ctx_switch(u64 *old_ksp, u64 new_ksp): MS ABI callee-saved registers */
+    ".globl tk_ctx_switch\n"
+    "tk_ctx_switch:\n"
+    " pushq %rbp\n pushq %rbx\n pushq %rdi\n pushq %rsi\n pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
+    " movq %rsp, (%rcx)\n"
+    " movq %rdx, %rsp\n"
+    " popq %r15\n popq %r14\n popq %r13\n popq %r12\n popq %rsi\n popq %rdi\n popq %rbx\n popq %rbp\n"
     " ret\n");
 
-/* ---------------- C ---------------- */
-struct exc_regs {
-    u64 r15, r14, r13, r12, r11, r10, r9, r8, rdi, rsi, rbp, rbx, rdx, rcx, rax;
-    u64 vec, err, rip, cs, rflags, rsp, ss;
-};
+void tk_iret_asm(struct exc_regs *src);
+void tk_iret_user(struct exc_regs *r) {
+    static struct exc_regs buf; /* single CPU, IF=0 in the kernel: a static copy avoids overlap with the live stack */
+    memcpy(&buf, r, sizeof buf);
+    tk_iret_asm(&buf);
+}
+void fx_save(void *a) { __asm__ volatile("fxsave (%0)" ::"r"(a) : "memory"); }
+void fx_restore(const void *a) { __asm__ volatile("fxrstor (%0)" ::"r"(a) : "memory"); }
+void fx_init(void *a) {
+    memset(a, 0, 512);
+    *(u16 *)a = 0x037F;
+    *(u32 *)((u8 *)a + 24) = 0x1F80;
+}
+void tss_set_rsp0(u64 top) { tss.rsp0 = top; }
 
+/* ---------------- LAPIC ---------------- */
+static volatile u32 *lapic;
+static int x2apic, lapic_on;
+static void lapic_write(int reg, u32 v) {
+    if (x2apic) wrmsr(0x800 + (reg >> 4), v);
+    else lapic[reg >> 2] = v;
+}
+static u32 lapic_read(int reg) { return x2apic ? (u32)rdmsr(0x800 + (reg >> 4)) : lapic[reg >> 2]; }
+static void lapic_eoi(void) {
+    if (lapic_on) lapic_write(0xB0, 0);
+}
+static void cpuid(u32 leaf, u32 *a, u32 *b, u32 *c, u32 *d) {
+    __asm__ volatile("cpuid" : "=a"(*a), "=b"(*b), "=c"(*c), "=d"(*d) : "a"(leaf), "c"(0));
+}
+
+int timer_init(u64 tsc_per_ms) {
+    u32 a, b, c, d;
+    cpuid(1, &a, &b, &c, &d);
+    if (!(d & (1u << 9))) return 0; /* no local APIC */
+    outb(0x21, 0xFF); outb(0xA1, 0xFF); /* mask the legacy PIC: we only use the LAPIC timer */
+    u64 base = rdmsr(0x1B);
+    if (!(base & (1ULL << 11))) wrmsr(0x1B, base | (1ULL << 11));
+    base = rdmsr(0x1B);
+    x2apic = (int)((base >> 10) & 1);
+    u64 phys = base & 0xFFFFF000ULL;
+    if (!x2apic) {
+        if (phys >= 0x100000000ULL) {
+            extern void vm_map_mmio(u64, u64);
+            vm_map_mmio(phys, 4096);
+        }
+        lapic = (volatile u32 *)phys;
+    }
+    lapic_on = 1;
+    lapic_write(0xF0, 0x1FF); /* enable, spurious vector 0xFF */
+    lapic_write(0x80, 0);     /* task priority: accept everything */
+    lapic_write(0x320, 0x10000 | 0x40); /* timer masked */
+    lapic_write(0x3E0, 3);              /* divide by 16 */
+    lapic_write(0x380, 0xFFFFFFFFu);
+    u64 t0 = rdtsc(), span = tsc_per_ms * 10;
+    while (rdtsc() - t0 < span) cpu_relax();
+    u32 left = lapic_read(0x390);
+    lapic_write(0x380, 0);
+    u64 per10 = 0xFFFFFFFFu - left;
+    if (per10 < 1000) { lapic_on = 0; return 0; }
+    u64 cnt = per10 * (1000 / HZ) / 10;
+    if (cnt < 100) cnt = 100;
+    lapic_write(0x320, 0x40 | (1 << 17)); /* periodic, vector 0x40 */
+    lapic_write(0x3E0, 3);
+    lapic_write(0x380, (u32)cnt);
+    tk_have_ticks = 1;
+    return 1;
+}
+
+/* ---------------- exceptions ---------------- */
 static const char *exc_name[32] = {"#DE", "#DB", "NMI", "#BP", "#OF", "#BR", "#UD", "#NM", "#DF", "?", "#TS",
                                    "#NP", "#SS", "#GP", "#PF", "?",   "#MF", "#AC", "#MC", "#XM", "#VE", "?",
                                    "?",   "?",   "?",   "?",  "?",   "?",   "?",   "?",   "?",   "?"};
 
-int vm_map_user(u64 va);
+static int exc_signal(u64 vec) {
+    switch (vec) {
+    case 0: case 16: case 19: return SIGFPE;
+    case 1: case 3: return SIGTRAP;
+    case 4: case 5: return SIGSEGV;
+    case 6: case 7: return SIGILL;
+    case 17: case 11: case 12: return SIGBUS;
+    default: return SIGSEGV;
+    }
+}
+
+static void dump_regs(struct exc_regs *r, u64 cr2) {
+    klog("rip=%llx cs=%llx rflags=%llx rsp=%llx err=%llx cr2=%llx\n", r->rip, r->cs, r->rflags, r->rsp, r->err, cr2);
+    klog("rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx\n", r->rax, r->rbx, r->rcx, r->rdx, r->rsi,
+         r->rdi, r->rbp);
+    if ((r->cs & 3) == 0) {
+        klog("stack:");
+        u64 *sp = (u64 *)r->rsp;
+        for (int i = 0; i < 8; i++) klog(" %llx", sp[i]);
+        klog("\n");
+    }
+}
 
 void tk_exc(struct exc_regs *r) {
+    if (r->vec == 0x40) {
+        lapic_eoi();
+        tk_ticks++;
+        sched_tick(r);
+        return;
+    }
+    if (r->vec >= 32) { /* spurious or unexpected vector */
+        lapic_eoi();
+        return;
+    }
     u64 cr2 = 0;
+    int user = (r->cs & 3) == 3;
     if (r->vec == 14) {
         __asm__ volatile("mov %%cr2,%0" : "=r"(cr2));
-        /* demand paging inside the user window (also for kernel accesses on behalf of user) */
-        if (cr2 >= USER_LO && cr2 < USER_HI && !(r->err & 1)) {
-            if (vm_map_user(cr2) == 0) return;
+        if (current && current->mm && ((cr2 >= ULOW_LO && cr2 < ULOW_HI) || (cr2 >= UHI_LO && cr2 < UHI_HI))) {
+            int rc = mm_fault(current->mm, cr2, (u32)r->err);
+            if (rc == 0) return;
+            if (rc == -2) {
+                klog("\n[pid %d %s] out of memory while paging in %llx - killed\n", current->tid, current->comm, cr2);
+                if (user) { sig_from_exc(r, SIGKILL); return; }
+                do_exit_group(137);
+            }
         }
     }
-    if ((r->cs & 3) == 3) {
-        klog("\n[fault] %s at rip=%llx addr=%llx err=%llx - process killed\n", exc_name[r->vec], r->rip, cr2, r->err);
-        tk_exit_code = 139;
-        tk_exit_to_kernel();
+    if (user) {
+        klog("\n[pid %d %s] %s at rip=%llx addr=%llx err=%llx\n", current->tid, current->comm, exc_name[r->vec], r->rip,
+             cr2, r->err);
+        sig_from_exc(r, exc_signal(r->vec));
+        return;
     }
-    extern volatile int tk_in_syscall;
-    extern volatile u64 tk_cur_nr;
-    if (tk_in_syscall) {
-        klog("\n[kernel fault in syscall %d] %s rip=%llx addr=%llx err=%llx - process killed\n", (int)tk_cur_nr,
-             exc_name[r->vec & 31], r->rip, cr2, r->err);
-        tk_in_syscall = 0;
-        tk_exit_code = 139;
-        tk_exit_to_kernel();
+    /* fault in kernel mode */
+    if (current && current->tid > 0 && !(current->flags & TF_EXITING)) {
+        klog("\n[kernel fault in pid %d %s, syscall %d] %s\n", current->tid, current->comm, current->sys_nr,
+             exc_name[r->vec & 31]);
+        dump_regs(r, cr2);
+        do_exit_group(139);
     }
-    klog("\nKERNEL EXCEPTION %s rip=%llx cr2=%llx err=%llx rsp=%llx\n", exc_name[r->vec & 31], r->rip, cr2, r->err,
-         r->rsp);
+    klog("\nKERNEL EXCEPTION %s\n", exc_name[r->vec & 31]);
+    dump_regs(r, cr2);
     panic("unhandled kernel exception");
 }
 
@@ -137,8 +259,17 @@ void tk_halt(void) {
     for (;;) __asm__ volatile("hlt");
 }
 
+static void idt_set(int v, u64 a) {
+    idt[v].lo = a & 0xFFFF;
+    idt[v].sel = 0x08;
+    idt[v].attr = 0x8E;
+    idt[v].mid = (a >> 16) & 0xFFFF;
+    idt[v].hi = a >> 32;
+    idt[v].ist = 0;
+    idt[v].zero = 0;
+}
+
 void cpu_init(void) {
-    /* kernel stack for syscalls/exceptions from ring 3 */
     extern u8 *tk_boot_kstack; /* contiguous 32 KiB block reserved by efi.c */
     tk_kstack_top = (u64)tk_boot_kstack + 32768;
 
@@ -168,18 +299,13 @@ void cpu_init(void) {
                      ::"m"(g)
                      : "rax", "memory");
 
-    for (int i = 0; i < 32; i++) {
-        u64 a = exc_table[i];
-        idt[i].lo = a & 0xFFFF;
-        idt[i].sel = 0x08;
-        idt[i].attr = 0x8E;
-        idt[i].mid = (a >> 16) & 0xFFFF;
-        idt[i].hi = a >> 32;
-    }
+    for (int i = 0; i < 256; i++) idt_set(i, (u64)irq_default_stub);
+    for (int i = 0; i < 32; i++) idt_set(i, exc_table[i]);
+    idt_set(0x40, (u64)irq_timer_stub);
     struct gdtr ig = {sizeof(idt) - 1, (u64)idt};
     __asm__ volatile("lidt %0" ::"m"(ig));
 
-    /* SSE for user programs */
+    /* SSE/FXSR for user programs (the kernel itself is built without SSE) */
     u64 cr0, cr4;
     __asm__ volatile("mov %%cr0,%0" : "=r"(cr0));
     cr0 = (cr0 & ~4ULL) | 2ULL;
@@ -189,7 +315,7 @@ void cpu_init(void) {
     __asm__ volatile("mov %0,%%cr4" ::"r"(cr4));
     __asm__ volatile("fninit");
 
-    /* SYSCALL/SYSRET */
+    /* SYSCALL/SYSRET: kernel runs with IF=0 (SFMASK clears IF, DF, TF, AC) */
     wrmsr(0xC0000080, rdmsr(0xC0000080) | 1);
     wrmsr(0xC0000081, (0x18ULL << 48) | (0x08ULL << 32));
     wrmsr(0xC0000082, (u64)tk_syscall_entry);

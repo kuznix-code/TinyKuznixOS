@@ -6,33 +6,26 @@ on:
   workflow_dispatch:
     inputs:
       alpine_version:
-        description: "Alpine release series for the rootfs job"
+        description: "Alpine release series for the Alpine-rootfs jobs"
         default: "3.25"
 
 env:
-  DEPS: clang lld gcc make python3 python3-pil xorriso mtools dosfstools curl
+  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl qemu-system-x86 ovmf
 
 jobs:
-  # Job 1: minimal ISO with the built-in tiny rootfs (tksh, hello, gfxdemo)
+  # The four ISO variants. `server` = no-desktop mode (full-screen console, the default); `desktop` = framebuffer desktop.
+  # `builtin` = TinyKuznixOS' own tiny musl rootfs (tkbox, tksh, tkfetch); `alpine` = Alpine minirootfs + TinyKuznixOS init.
   iso:
-    name: ISO (built-in rootfs)
+    name: ${{ matrix.mode }} ISO, ${{ matrix.rootfs }} rootfs
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
-      - name: Build
-        run: make
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tinykuznixos-amd64-iso
-          path: build/amd64/tinykuznixos-amd64.iso
-
-  # Job 2: ISO with the Alpine Linux minirootfs (scripts/fetch-rootfs.sh amd64) merged into the initrd
-  iso-alpine:
-    name: ISO (Alpine rootfs)
-    needs: iso
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: server,  rootfs: builtin }
+          - { mode: server,  rootfs: alpine }
+          - { mode: desktop, rootfs: builtin }
+          - { mode: desktop, rootfs: alpine }
     env:
       ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
     steps:
@@ -40,12 +33,18 @@ jobs:
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
       - name: Fetch Alpine ${{ env.ALPINE_VERSION }} minirootfs
+        if: matrix.rootfs == 'alpine'
         run: scripts/fetch-rootfs.sh amd64
-      - name: Build ISO with Alpine rootfs
+      - name: Build
         run: |
-          make ROOTFS=build/rootfs-amd64
-          mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-alpine-amd64.iso
+          if [ "${{ matrix.rootfs }}" = alpine ]; then ROOTFS=build/rootfs-amd64; fi
+          make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS
+          mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
+      - name: Boot smoke test (QEMU + OVMF)
+        run: |
+          python3 tools/qemu-test.py build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso \
+            --boot-wait 10 --timeout 90 --expect 'Boot finished' --reject 'KERNEL PANIC'
       - uses: actions/upload-artifact@v4
         with:
-          name: tinykuznixos-alpine-amd64-iso
-          path: build/amd64/tinykuznixos-alpine-amd64.iso
+          name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso
+          path: build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
