@@ -136,7 +136,7 @@ int procfs_gen(struct inode *i, char **out, u64 *outlen) {
         break;
     }
     case PK_UPTIME: P("%llu.%02llu %llu.%02llu\n", up / 1000, up % 1000 / 10, up / 1000, up % 1000 / 10); break;
-    case PK_VERSION: P("Linux version 6.6.0-tinykuznix (tinykuznix@tk) (clang) #1 " TK_NAME " " TK_VERSION "\n"); break;
+    case PK_VERSION: P(TK_NAME " version " TK_VERSION " (clang) #1\n"); break;
     case PK_CPUINFO: {
         u32 a, bb, c, d;
         char vendor[13], brand[49];

@@ -4,6 +4,7 @@
  * implemented, accepted as a harmless no-op, or rejected with the errno Linux itself uses when a feature is absent
  * (ENOSYS, EPERM, EAFNOSUPPORT, ...). Numbers beyond the table return ENOSYS and are logged once. */
 #include "sys.h"
+#include "../net/net.h"
 
 int tty_getc_nb(void);
 static u8 warned[1024 / 8];
@@ -16,10 +17,9 @@ s64 tk_syscall_dispatch(struct regs *r) {
     rc = proc_syscall(nr, r, &ok);
     if (ok) return rc;
     switch (nr) {
-    /* ---- sockets: only socketpair(AF_UNIX) exists; no network stack yet ---- */
-    case 41: return -EAFNOSUPPORT;
-    case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49: case 50: case 51: case 52: case 54: case 55:
-    case 288: case 299: case 307: return -ENOTSOCK;
+    /* ---- BSD sockets (AF_INET) ---- */
+    case 41: case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49: case 50: case 51: case 52: case 54: case 55:
+    case 288: case 299: case 307: return sock_syscall(nr, r);
     /* ---- SysV IPC / POSIX shm: not available ---- */
     case 29: case 30: case 31: case 64: case 65: case 66: case 67: case 68: case 69: case 70: case 71: case 220:
         return -ENOSYS;
@@ -34,6 +34,7 @@ s64 tk_syscall_dispatch(struct regs *r) {
         gfx_blit((int)r->rdi, (int)r->rsi, (int)r->rdx, (int)r->r10, (const u32 *)r->r8);
         return 0;
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
+    case 1006: return net_info_syscall(r->rdi);
     case 1003: gui_idle(); return 0;
     case 1004: /* gui_refresh: repaint the desktop after drawing over it */
         gui_refresh();

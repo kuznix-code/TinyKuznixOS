@@ -19,8 +19,8 @@ serial console, which is what musl/busybox expect (they fall back). The table is
 | Time | gettimeofday time clock_gettime clock_getres clock_nanosleep nanosleep getitimer setitimer alarm timer_* (stub) timerfd_* (stub) times |
 | Sync | futex (WAIT WAKE BITSET REQUEUE CMP_REQUEUE WAKE_OP PI as plain locks) |
 | System | uname sysinfo getrlimit setrlimit prlimit64 getrusage getrandom reboot sethostname gethostname syslog sched_* (affinity/yield/getparam) getcpu mount/umount2 (pseudo filesystems) |
-| Sockets | socket(AF_UNIX) socketpair bind listen accept connect send/recv family getsockname getpeername setsockopt getsockopt shutdown (AF_INET: EAFNOSUPPORT until networking lands) |
+| Sockets | socket(AF_INET: TCP, UDP, ICMP ping) socketpair(AF_UNIX) bind listen accept accept4 connect send sendto sendmsg recv recvfrom recvmsg shutdown getsockname getpeername setsockopt (accepted, ignored) getsockopt; AF_INET6 / AF_UNIX named sockets: EAFNOSUPPORT; sendmmsg/recvmmsg: ENOSYS |
 | IPC | SysV shm/sem/msg: ENOSYS (musl does not need them) |
 | Not supported | ptrace, bpf, perf_event_open, io_uring, keyctl, namespaces, seccomp (errno returned) |
 
-TinyKuznixOS extensions: 1000 fb_info, 1001 fb_blit, 1002 non-blocking key read, 1003 gui_idle, 1004 gui_refresh, 1005 gui_enabled.
+TinyKuznixOS extensions: 1000 fb_info, 1001 fb_blit, 1002 non-blocking key read, 1003 gui_idle, 1004 gui_refresh, 1005 gui_enabled, 1006 net_info (interface/address/counters).

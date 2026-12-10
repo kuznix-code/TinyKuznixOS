@@ -46,7 +46,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     sched_init();
     tty_init();
 
-    klog("\x1b[96m" TK_NAME " " TK_VERSION "\x1b[0m - tiny kernel with Linux syscall compatibility\n");
+    klog("\x1b[96m" TK_NAME " " TK_VERSION "\x1b[0m - tiny kernel, Linux-ABI compatible\n");
     boot_ok("Memory: %d MB usable, %d MB free, kernel heap %d KB", (int)(bi->ram_bytes >> 20),
             (int)((mm_free_pages() * 4096 + kheap_free()) >> 20), (int)(kheap_total() >> 10));
     boot_ok("Display: %dx%d framebuffer, mode=%s", bi->fb_w, bi->fb_h, conf_mode);
@@ -57,6 +57,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     if (input_has_ps2()) boot_ok("Input: PS/2 keyboard and pointer"); else boot_warn("Input: no PS/2 controller (USB only)");
     pci_init();
     usb_init();
+    net_init();
     if (timer_init(bi->tsc_per_ms)) boot_ok("Timer: LAPIC periodic tick at %d Hz, preemptive scheduling", HZ);
     else boot_warn("no LAPIC timer: cooperative scheduling only");
 

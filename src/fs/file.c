@@ -1,5 +1,6 @@
 /* TinyKuznixOS - open file descriptions, pipes, socketpairs, eventfd; blocking I/O built on sleep/wake */
 #include "../tk.h"
+#include "../net/net.h"
 
 #define POLLIN 1
 #define POLLPRI 2
@@ -56,6 +57,7 @@ void file_put(struct file *f) {
         if (f->pipe && !f->pipe->readers && !f->pipe->writers) pipe_free(f->pipe);
         wake_chan(&io_event);
     }
+    if (f->type == FT_NET) { ns_close(f->priv); wake_chan(&io_event); }
     if (f->ino) iput(f->ino);
     kfree(f->buf);
     kfree(f);
@@ -128,6 +130,7 @@ s64 file_read(struct file *f, void *kbuf, u64 n) {
     case FT_PIPE_R: return pipe_read(f->pipe, f, kbuf, n);
     case FT_PIPE_W: return -EBADF;
     case FT_SOCK: return f->pipe ? pipe_read(f->pipe, f, kbuf, n) : -ENOTCONN;
+    case FT_NET: return ns_recv(f->priv, kbuf, n, (f->flags & O_NONBLOCK) != 0, NULL, NULL, 0);
     case FT_EVENTFD: {
         if (n < 8) return -EINVAL;
         while (!f->val) {
@@ -171,6 +174,7 @@ s64 file_write(struct file *f, const void *kbuf, u64 n) {
     case FT_TTY: return tty_write(kbuf, n);
     case FT_PIPE_W: return pipe_write(f->pipe, f, kbuf, n);
     case FT_PIPE_R: return -EBADF;
+    case FT_NET: return ns_send(f->priv, kbuf, n, (f->flags & O_NONBLOCK) != 0, 0, 0, 0);
     case FT_SOCK: return f->peer ? pipe_write(f->peer->pipe, f, kbuf, n) : (send_signal(current, SIGPIPE), -EPIPE);
     case FT_EVENTFD: {
         if (n < 8) return -EINVAL;
@@ -215,6 +219,7 @@ int file_poll(struct file *f, int ev) {
         if (!f->peer) r |= POLLHUP | (f->pipe && pipe_avail(f->pipe) ? 0 : POLLIN);
         else if (f->peer->pipe->cap - pipe_avail(f->peer->pipe) >= 4096) r |= POLLOUT;
         break;
+    case FT_NET: return ns_poll(f->priv, ev);
     case FT_EVENTFD:
         if (f->val) r |= POLLIN;
         r |= POLLOUT;

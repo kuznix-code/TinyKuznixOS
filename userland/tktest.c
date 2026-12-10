@@ -13,6 +13,8 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -38,7 +40,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--child")) { printf("child argv ok %s\n", argv[2] ? argv[2] : ""); return 7; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     struct utsname u;
-    CHECK("uname", uname(&u) == 0 && !strcmp(u.sysname, "Linux"));
+    CHECK("uname", uname(&u) == 0 && !strcmp(u.sysname, "TinyKuznixOS"));
 
     /* memory */
     char *m = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -105,7 +107,7 @@ int main(int argc, char **argv) {
     int status = 0;
     CHECK("wait4 status", waitpid(c, &status, 0) == c && WIFEXITED(status) && WEXITSTATUS(status) == 3);
     c = fork();
-    if (c == 0) { execl("/bin/tktest", "tktest", "--child", "arg2", (char *)NULL); _exit(99); }
+    if (c == 0) { execl("/proc/self/exe", "tktest", "--child", "arg2", (char *)NULL); _exit(99); }
     CHECK("fork+exec", waitpid(c, &status, 0) == c && WIFEXITED(status) && WEXITSTATUS(status) == 7);
     CHECK("copy-on-fork isolation", (counter = 5, c = fork(), c == 0 ? (counter = 99, _exit(0), 0) : waitpid(c, &status, 0) == c && counter == 5));
     c = fork();
@@ -171,6 +173,41 @@ int main(int argc, char **argv) {
     CHECK("sockets read", read(sv[1], rb, 4) == 4);
     struct iovec iov[2] = {{"ab", 2}, {"cd", 2}};
     CHECK("writev", writev(sv[0], iov, 2) == 4);
+
+
+    /* networking over loopback: TCP echo server in a child, UDP datagram */
+    {
+        int ls = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(7777), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+        CHECK("tcp bind/listen", ls >= 0 && bind(ls, (struct sockaddr *)&a, sizeof a) == 0 && listen(ls, 4) == 0);
+        pid_t sp = fork();
+        if (sp == 0) { int cs = accept(ls, NULL, NULL); char t[256]; int n; while ((n = read(cs, t, sizeof t)) > 0) write(cs, t, n); _exit(0); }
+        int cs = socket(AF_INET, SOCK_STREAM, 0);
+        CHECK("tcp connect loopback", connect(cs, (struct sockaddr *)&a, sizeof a) == 0);
+        char big[20000], back[20000];
+        for (int i = 0; i < (int)sizeof big; i++) big[i] = (char)(i * 7);
+        int sent = 0, got = 0;
+        while (sent < (int)sizeof big || got < (int)sizeof back) {
+            if (sent < (int)sizeof big) { int n = write(cs, big + sent, sizeof big - sent > 4000 ? 4000 : sizeof big - sent); if (n > 0) sent += n; }
+            struct pollfd pf = {cs, POLLIN, 0};
+            if (poll(&pf, 1, 5000) <= 0) break;
+            int n = read(cs, back + got, sizeof back - got);
+            if (n <= 0) break;
+            got += n;
+        }
+        CHECK("tcp echo 20000 bytes", got == (int)sizeof back && !memcmp(big, back, sizeof big));
+        close(cs);
+        CHECK("tcp server exits on close", waitpid(sp, &status, 0) == sp);
+        close(ls);
+        int us = socket(AF_INET, SOCK_DGRAM, 0), uc = socket(AF_INET, SOCK_DGRAM, 0);
+        struct sockaddr_in ua = {.sin_family = AF_INET, .sin_port = htons(7778), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+        CHECK("udp bind", bind(us, (struct sockaddr *)&ua, sizeof ua) == 0);
+        sendto(uc, "dgram", 5, 0, (struct sockaddr *)&ua, sizeof ua);
+        struct pollfd up = {us, POLLIN, 0};
+        char ub[16] = {0};
+        CHECK("udp loopback", poll(&up, 1, 2000) == 1 && recv(us, ub, sizeof ub, 0) == 5 && !strcmp(ub, "dgram"));
+        CHECK("connect refused", (cs = socket(AF_INET, SOCK_STREAM, 0), connect(cs, (struct sockaddr *)&a, sizeof a) == -1 && errno == ECONNREFUSED));
+    }
 
     /* misc */
     CHECK("getrandom", syscall(SYS_getrandom, rb, 8, 0) == 8);

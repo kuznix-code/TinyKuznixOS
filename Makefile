@@ -10,7 +10,7 @@ endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
         src/core/sys_proc.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
-        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/gui/gui.c \
+        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/e1000.c src/drivers/virtio_net.c src/net/net.c src/net/sock.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/efi.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
 KCFLAGS := -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
@@ -28,7 +28,7 @@ UPROGS  := tkinit tksh tkbox tkfetch tktest hello gfxdemo
 all: iso
 iso: $(OUT)/tinykuznixos-$(ARCH).iso
 
-$(OUT)/%.o: %.c src/tk.h src/core/sys.h
+$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 

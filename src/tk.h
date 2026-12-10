@@ -57,6 +57,14 @@ typedef long long s64;
 #define EPROTONOSUPPORT 93
 #define EOPNOTSUPP 95
 #define EAFNOSUPPORT 97
+#define EADDRNOTAVAIL 99
+#define ENETUNREACH 101
+#define ECONNRESET 104
+#define EISCONN 106
+#define EMSGSIZE 90
+#define EDESTADDRREQ 89
+#define EALREADY 114
+#define EINPROGRESS 115
 #define EADDRINUSE 98
 #define ENOTCONN 107
 #define ETIMEDOUT 110
@@ -100,6 +108,8 @@ static inline u8 inb(u16 p) {
     __asm__ volatile("inb %1,%0" : "=a"(v) : "Nd"(p));
     return v;
 }
+static inline void outw(u16 p, u16 v) { __asm__ volatile("outw %0,%1" ::"a"(v), "Nd"(p)); }
+static inline u16 inw(u16 p) { u16 v; __asm__ volatile("inw %1,%0" : "=a"(v) : "Nd"(p)); return v; }
 static inline void outl(u16 p, u32 v) { __asm__ volatile("outl %0,%1" ::"a"(v), "Nd"(p)); }
 static inline u32 inl(u16 p) {
     u32 v;
@@ -255,6 +265,9 @@ int input_has_ps2(void);
 void usb_init(void);
 void usb_poll(void);
 void pci_init(void);
+void net_init(void);
+void net_poll(void);
+s64 net_info_syscall(u64 uptr);
 void vm_map_mmio(u64 base, u64 size);
 u32 pci_read32(int bus, int dev, int fn, int off);
 void pci_write32(int bus, int dev, int fn, int off, u32 v);
@@ -342,7 +355,7 @@ struct pipe {
     int readers, writers;
 };
 
-enum { FT_INODE, FT_PIPE_R, FT_PIPE_W, FT_TTY, FT_EPOLL, FT_EVENTFD, FT_TIMERFD, FT_SOCK, FT_NULL };
+enum { FT_INODE, FT_PIPE_R, FT_PIPE_W, FT_TTY, FT_EPOLL, FT_EVENTFD, FT_TIMERFD, FT_SOCK, FT_NULL, FT_NET };
 struct file {
     int refs;
     int type;

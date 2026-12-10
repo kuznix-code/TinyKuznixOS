@@ -1,5 +1,6 @@
 /* TinyKuznixOS - filesystem-related Linux syscalls */
 #include "sys.h"
+#include "../net/net.h"
 
 #define O_LARGEFILE_FLAG 0100000
 #define PIPE_SZ_REPORT 65536
@@ -127,7 +128,7 @@ static s64 do_openat(int dirfd, u64 upath, u64 flags, u64 mode) {
 static void stat_synth(struct file *f, u64 *st) {
     memset(st, 0, 144);
     u32 mode = S_IFIFO | 0600;
-    if (f->type == FT_SOCK) mode = S_IFSOCK | 0777;
+    if (f->type == FT_SOCK || f->type == FT_NET) mode = S_IFSOCK | 0777;
     else if (f->type == FT_TTY) mode = S_IFCHR | 0620;
     st[0] = 1;
     st[1] = 1000 + (u64)(f->type);
@@ -546,6 +547,7 @@ static s64 do_ioctl(int fd, u64 req, u64 arg) {
     if (req == 0x5451) { current->files->cloexec[fd] = 1; return 0; }
     if (req == 0x5450) { current->files->cloexec[fd] = 0; return 0; }
     if (f->type == FT_TTY) return tty_ioctl(req, arg);
+    if (req == 0x541B && f->type == FT_NET) { u32 v = ns_unread(f->priv); return copy_to_user(arg, &v, 4); }
     if (req == 0x541B && (f->type == FT_PIPE_R || f->type == FT_SOCK) && f->pipe) {
         u32 v = f->pipe->head - f->pipe->tail;
         return copy_to_user(arg, &v, 4);

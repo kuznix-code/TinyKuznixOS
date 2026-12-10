@@ -11,7 +11,7 @@ starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Ea
 | **no-desktop (server, default)** | `make` | `scripts/fetch-rootfs.sh && make ROOTFS=build/rootfs-amd64` |
 | **desktop** | `make MODE=desktop` | `scripts/fetch-rootfs.sh && make MODE=desktop ROOTFS=build/rootfs-amd64` |
 
-GitHub Actions (`.github/workflows/build.yml`) builds and boot-tests all four and uploads the ISOs as artifacts.
+GitHub Actions (`.github/workflows/build.yml`) builds all four and uploads the ISOs as artifacts. Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
 Needs: clang, lld, musl-tools (`musl-gcc`), python3 (+PIL), xorriso, mtools, dosfstools. `make run` boots in QEMU+OVMF.
 Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/sdX bs=4M` (UEFI only).
 
@@ -39,6 +39,13 @@ Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/s
   mice, tablets/touch screens (report-descriptor parser). Works on PCs with no PS/2 controller at all.
   Limitations: devices must be on a root port (no external hubs yet), I2C-HID touchpads and USB 1.x companion controllers
   (EHCI/UHCI/OHCI) are not supported, no keyboard layouts other than US.
+
+* **Networking** (QEMU/VMs first): in-kernel TCP/IP stack (ARP, IPv4, ICMP, UDP, TCP with retransmission, loopback, DHCP client at boot)
+  with BSD sockets (`AF_INET` stream/datagram/ICMP-ping) for unmodified musl programs, including DNS through musl's resolver.
+  Drivers: **virtio-net** (legacy/transitional, QEMU default for `-nic user,model=virtio-net-pci`) and **Intel e1000/e1000e**
+  (QEMU's default NIC, VirtualBox, VMware). `tkbox` ships `ifconfig ping nslookup wget nc`. QEMU: `qemu-system-x86_64 ... -nic user`.
+  Limitations: IPv4 only, no IP fragmentation, no TLS in `wget`, no Wi-Fi, no real-hardware NIC drivers beyond e1000-class, modern-only (non-transitional) virtio.
+* **Kernel identity**: `uname` reports `TinyKuznixOS 0.1.0` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
 
 Boot config `/etc/tk.conf`: `mode=server|desktop`, `init=/sbin/tkinit`, `strace=1`.
 Layout: `src/arch/x86_64`, `src/core` (mm, scheduler, syscalls), `src/fs` (vfs, tar, elf, proc), `src/drivers` (tty, input, pci, usb),

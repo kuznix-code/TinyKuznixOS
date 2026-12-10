@@ -32,6 +32,7 @@ def main():
     ap.add_argument('--timeout', type=float, default=60.0)
     ap.add_argument('--ram', type=int, default=256)
     ap.add_argument('--usb', action='store_true', help='attach usb-kbd + usb-mouse (qemu-xhci) in addition to PS/2')
+    ap.add_argument('--nic', default=None, help='network model: e1000 | virtio-net-pci | none (default: QEMU default NIC)')
     ap.add_argument('--tablet', action='store_true', help='attach usb-tablet (absolute pointer)')
     ap.add_argument('--keep-log', default='')
     a = ap.parse_args()
@@ -47,6 +48,9 @@ def main():
            '-serial', 'file:' + ser, '-monitor', 'unix:%s,server,nowait' % mon,
            '-drive', 'if=pflash,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,format=raw,file=' + vars_,
            '-cdrom', a.iso, '-boot', 'd']
+    if a.nic is None and os.environ.get('NIC_EXTRA'): a.nic = 'e1000'
+    if a.nic == 'none': cmd += ['-nic', 'none']
+    elif a.nic: cmd += ['-nic', 'user,model=' + a.nic + os.environ.get('NIC_EXTRA', '')]
     if a.usb: cmd += ['-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-mouse']
     if a.tablet: cmd += ['-device', 'qemu-xhci', '-device', 'usb-tablet']
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

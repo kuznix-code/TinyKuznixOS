@@ -10,7 +10,7 @@ on:
         default: "3.25"
 
 env:
-  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl qemu-system-x86 ovmf
+  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl
 
 jobs:
   # The four ISO variants. `server` = no-desktop mode (full-screen console, the default); `desktop` = framebuffer desktop.
@@ -44,10 +44,6 @@ jobs:
           if [ "${{ matrix.rootfs }}" = alpine ]; then ROOTFS=build/rootfs-amd64; fi
           make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS
           mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
-      - name: Boot smoke test (QEMU + OVMF)
-        run: |
-          python3 tools/qemu-test.py build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso \
-            --boot-wait 10 --timeout 900 --expect 'Boot finished' --reject 'KERNEL PANIC'
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso

@@ -17,6 +17,13 @@
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/time.h>
 
 static int err(const char *w, const char *f) { fprintf(stderr, "%s: %s: %s\n", w, f, strerror(errno)); return 1; }
 static int copyfd(int in, int out) { char b[8192]; ssize_t n; while ((n = read(in, b, sizeof b)) > 0) if (write(out, b, n) != n) return 1; return n < 0; }
@@ -107,6 +114,7 @@ static int a_ls(int c, char **v) {
     }
     return rc;
 }
+static int a_sum(int c, char **v) { FILE *f = c > 1 ? fopen(v[1], "rb") : stdin; if (!f) return err("sum", v[1]); unsigned h = 2166136261u; int ch; long n = 0; while ((ch = fgetc(f)) != EOF) { h = (h ^ (unsigned)ch) * 16777619u; n++; } printf("%08x %ld\n", h, n); return 0; }
 static int a_head(int c, char **v) { int n = 10, i = 1; if (c > 2 && !strcmp(v[1], "-n")) { n = atoi(v[2]); i = 3; } FILE *f = i < c ? fopen(v[i], "r") : stdin; if (!f) return err("head", v[i]); char l[2048]; while (n-- > 0 && fgets(l, sizeof l, f)) fputs(l, stdout); return 0; }
 static int a_wc(int c, char **v) { FILE *f = c > 1 ? fopen(v[1], "r") : stdin; if (!f) return err("wc", v[1]); long l = 0, w = 0, b = 0; int ch, in = 0; while ((ch = fgetc(f)) != EOF) { b++; if (ch == '\n') l++; if (ch == ' ' || ch == '\n' || ch == '\t') in = 0; else if (!in) { in = 1; w++; } } printf("%ld %ld %ld\n", l, w, b); return 0; }
 static int a_grep(int c, char **v) { if (c < 2) return 2; FILE *f = c > 2 ? fopen(v[2], "r") : stdin; if (!f) return err("grep", v[2]); char l[4096]; int m = 0; while (fgets(l, sizeof l, f)) if (strstr(l, v[1])) { fputs(l, stdout); m = 1; } return !m; }
@@ -116,8 +124,137 @@ static int a_reboot(int c, char **v) { (void)c; (void)v; sync(); if (getpid() !=
 static int a_poweroff(int c, char **v) { (void)c; (void)v; sync(); if (getpid() != 1 && !kill(1, SIGUSR1)) return 0; return reboot(RB_POWER_OFF); }
 static int a_dmesg(int c, char **v) { (void)c; (void)v; puts("dmesg: kernel log goes to the serial console / boot screen"); return 0; }
 
+
+/* ---------------- networking applets ---------------- */
+struct net_info { unsigned char mac[6], up, pad; unsigned ip, mask, gw, dns; char name[8]; unsigned long long rx_pkts, tx_pkts, rx_bytes, tx_bytes; };
+static int a_ifconfig(int c, char **v) {
+    struct net_info n;
+    int quiet = c > 1 && !strcmp(v[1], "-q");
+    if (syscall(1006, &n) != 0 || !n.name[0]) { if (!quiet) puts("no network interface"); return 1; }
+    if (quiet) return n.up ? 0 : 1;
+    char ip[16], mk[16], gw[16], dn[16];
+    inet_ntop(AF_INET, &n.ip, ip, sizeof ip); inet_ntop(AF_INET, &n.mask, mk, sizeof mk);
+    inet_ntop(AF_INET, &n.gw, gw, sizeof gw); inet_ntop(AF_INET, &n.dns, dn, sizeof dn);
+    printf("%s: %s\n  hwaddr %02x:%02x:%02x:%02x:%02x:%02x\n  inet %s  netmask %s\n  gateway %s  dns %s\n  RX packets %llu bytes %llu  TX packets %llu bytes %llu\n",
+           n.name, n.up ? "UP" : "DOWN", n.mac[0], n.mac[1], n.mac[2], n.mac[3], n.mac[4], n.mac[5], ip, mk, gw, dn,
+           n.rx_pkts, n.rx_bytes, n.tx_pkts, n.tx_bytes);
+    printf("lo: UP\n  inet 127.0.0.1  netmask 255.0.0.0\n");
+    return 0;
+}
+static int resolve(const char *host, struct in_addr *out) {
+    struct addrinfo hints = {0}, *res;
+    hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM;
+    int r = getaddrinfo(host, NULL, &hints, &res);
+    if (r) return r;
+    *out = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
+    freeaddrinfo(res);
+    return 0;
+}
+static int a_nslookup(int c, char **v) {
+    if (c < 2) return 1;
+    struct in_addr a;
+    int r = resolve(v[1], &a);
+    if (r) { fprintf(stderr, "nslookup: %s: %s\n", v[1], gai_strerror(r)); return 1; }
+    char b[16]; inet_ntop(AF_INET, &a, b, sizeof b);
+    printf("Name:    %s\nAddress: %s\n", v[1], b);
+    return 0;
+}
+static double nowms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000.0 + t.tv_nsec / 1e6; }
+static unsigned short icsum(const void *d, int n) { const unsigned char *p = d; unsigned s = 0; for (; n > 1; n -= 2, p += 2) s += (p[0] << 8) | p[1]; if (n) s += p[0] << 8; while (s >> 16) s = (s & 0xFFFF) + (s >> 16); return htons((unsigned short)~s); }
+static int a_ping(int c, char **v) {
+    int count = 4, i = 1;
+    if (c > 2 && !strcmp(v[1], "-c")) { count = atoi(v[2]); i = 3; }
+    if (i >= c) { fprintf(stderr, "usage: ping [-c N] HOST\n"); return 1; }
+    struct in_addr a;
+    if (resolve(v[i], &a)) { fprintf(stderr, "ping: bad address '%s'\n", v[i]); return 1; }
+    int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
+    if (s < 0) { perror("ping: socket"); return 1; }
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_addr = a};
+    char ab[16]; inet_ntop(AF_INET, &a, ab, sizeof ab);
+    printf("PING %s (%s): 56 data bytes\n", v[i], ab);
+    int got = 0;
+    for (int n = 0; n < count; n++) {
+        unsigned char pkt[64] = {8, 0, 0, 0, 0, 0, (unsigned char)(n >> 8), (unsigned char)n};
+        for (int k = 8; k < 64; k++) pkt[k] = (unsigned char)k;
+        unsigned short cs = icsum(pkt, 64); memcpy(pkt + 2, &cs, 2);
+        double t0 = nowms();
+        sendto(s, pkt, 64, 0, (struct sockaddr *)&to, sizeof to);
+        struct pollfd pf = {s, POLLIN, 0};
+        while (poll(&pf, 1, (int)(1000 - (nowms() - t0))) > 0) {
+            unsigned char r[128];
+            int l = recv(s, r, sizeof r, 0);
+            if (l >= 8 && r[0] == 0 && ((r[6] << 8) | r[7]) == n) { printf("64 bytes from %s: icmp_seq=%d time=%.1f ms\n", ab, n, nowms() - t0); got++; break; }
+        }
+        if (n < count - 1) usleep(500000);
+    }
+    printf("--- %s ping statistics ---\n%d packets transmitted, %d received\n", v[i], count, got);
+    close(s);
+    return got ? 0 : 1;
+}
+static int g_udp;
+static int dial(const char *host, int port) {
+    struct in_addr a;
+    if (resolve(host, &a)) { fprintf(stderr, "cannot resolve %s\n", host); return -1; }
+    int s = socket(AF_INET, g_udp ? SOCK_DGRAM : SOCK_STREAM, 0);
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr = a};
+    if (connect(s, (struct sockaddr *)&to, sizeof to)) { perror("connect"); close(s); return -1; }
+    return s;
+}
+static int a_wget(int c, char **v) {
+    const char *out = NULL, *url = NULL;
+    for (int i = 1; i < c; i++) { if (!strcmp(v[i], "-O") && i + 1 < c) out = v[++i]; else if (!strcmp(v[i], "-q")) {} else url = v[i]; }
+    if (!url || strncmp(url, "http://", 7)) { fprintf(stderr, "usage: wget [-O FILE|-] http://host[:port]/path   (https is not supported)\n"); return 1; }
+    char host[128], path[512] = "/"; int port = 80;
+    const char *p = url + 7, *sl = strchr(p, '/');
+    size_t hl = sl ? (size_t)(sl - p) : strlen(p);
+    if (hl >= sizeof host) return 1;
+    memcpy(host, p, hl); host[hl] = 0;
+    if (sl) snprintf(path, sizeof path, "%s", sl);
+    char *col = strchr(host, ':'); if (col) { *col = 0; port = atoi(col + 1); }
+    int s = dial(host, port);
+    if (s < 0) return 1;
+    char req[800];
+    int n = snprintf(req, sizeof req, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: tkbox-wget\r\nConnection: close\r\n\r\n", path, host);
+    write(s, req, n);
+    int fd = (out && strcmp(out, "-")) ? open(out, O_WRONLY | O_CREAT | O_TRUNC, 0644) : 1;
+    if (fd < 0) { perror(out); return 1; }
+    char buf[4096], hdr[8192]; int hn = 0, body = 0, status = 0; ssize_t r;
+    while ((r = read(s, buf, sizeof buf)) > 0) {
+        if (body) { write(fd, buf, r); continue; }
+        if (hn + r < (int)sizeof hdr) { memcpy(hdr + hn, buf, r); hn += (int)r; hdr[hn] = 0; }
+        char *e = strstr(hdr, "\r\n\r\n");
+        if (e) { body = 1; sscanf(hdr, "HTTP/%*s %d", &status); int off = (int)(e + 4 - hdr); if (hn > off) write(fd, hdr + off, hn - off); }
+    }
+    if (fd > 2) close(fd);
+    close(s);
+    if (status && status != 200) { fprintf(stderr, "wget: server returned %d\n", status); return 1; }
+    return body ? 0 : 1;
+}
+static int a_nc(int c, char **v) {
+    if (c > 1 && !strcmp(v[1], "-u")) { g_udp = 1; c--; v++; }
+    int listen_ = c > 2 && !strcmp(v[1], "-l"), s;
+    if (listen_) {
+        int l = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in me = {.sin_family = AF_INET, .sin_port = htons(atoi(v[2]))};
+        if (bind(l, (struct sockaddr *)&me, sizeof me) || listen(l, 4)) { perror("nc"); return 1; }
+        s = accept(l, NULL, NULL);
+    } else { if (c < 3) return 1; s = dial(v[1], atoi(v[2])); }
+    if (s < 0) return 1;
+    struct pollfd pf[2] = {{0, POLLIN, 0}, {s, POLLIN, 0}};
+    char b[2048];
+    for (;;) {
+        int pr = poll(pf, 2, g_udp && pf[0].fd < 0 ? 2000 : -1);
+        if (pr <= 0) break;
+        if (pf[0].fd >= 0 && (pf[0].revents & (POLLIN | POLLHUP))) { int n = read(0, b, sizeof b); if (n <= 0) { shutdown(s, SHUT_WR); pf[0].fd = -1; } else write(s, b, n); }
+        if (pf[1].revents & (POLLIN | POLLHUP)) { int n = read(s, b, sizeof b); if (n <= 0) break; write(1, b, n); }
+    }
+    close(s);
+    return 0;
+}
+
 static const struct { const char *n; int (*f)(int, char **); } T[] = {
-    {"cat", a_cat}, {"echo", a_echo}, {"true", a_true}, {"false", a_false}, {"pwd", a_pwd}, {"mkdir", a_mkdir}, {"rmdir", a_rmdir}, {"rm", a_rm}, {"cp", a_cp}, {"mv", a_mv}, {"ln", a_ln},
+    {"ifconfig", a_ifconfig}, {"nslookup", a_nslookup}, {"ping", a_ping}, {"wget", a_wget}, {"nc", a_nc},
+    {"cat", a_cat}, {"sum", a_sum}, {"echo", a_echo}, {"true", a_true}, {"false", a_false}, {"pwd", a_pwd}, {"mkdir", a_mkdir}, {"rmdir", a_rmdir}, {"rm", a_rm}, {"cp", a_cp}, {"mv", a_mv}, {"ln", a_ln},
     {"touch", a_touch}, {"uname", a_uname}, {"hostname", a_hostname}, {"whoami", a_whoami}, {"id", a_id}, {"sleep", a_sleep}, {"clear", a_clear}, {"sync", a_sync}, {"env", a_env}, {"kill", a_kill},
     {"uptime", a_uptime}, {"free", a_free}, {"mount", a_mount}, {"ps", a_ps}, {"ls", a_ls}, {"head", a_head}, {"wc", a_wc}, {"grep", a_grep}, {"stat", a_stat}, {"date", a_date},
     {"reboot", a_reboot}, {"poweroff", a_poweroff}, {"halt", a_poweroff}, {"dmesg", a_dmesg},

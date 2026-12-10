@@ -1,0 +1,4 @@
+description=Bring up networking (DHCP, DNS)
+type=oneshot
+target=basic
+exec=ifconfig -q

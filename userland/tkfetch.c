@@ -61,6 +61,8 @@ int main(int argc, char **argv) {
     uint32_t fb[2] = {0, 0};
     if (syscall(1000, fb) == 0 && fb[0]) snprintf(info[n++], 160, "%sResolution%s: %ux%u", A, Z, fb[0], fb[1]);
     const char *term = getenv("TERM"); snprintf(info[n++], 160, "%sTerminal%s: %s", A, Z, term ? term : "tty/console");
+    struct { unsigned char mac[6], up, pad; unsigned ip, mask, gw, dns; char name[8]; unsigned long long c[4]; } ni;
+    if (syscall(1006, &ni) == 0 && ni.up) { unsigned char *b = (unsigned char *)&ni.ip; snprintf(info[n++], 160, "%sLocal IP%s: %d.%d.%d.%d (%s)", A, Z, b[0], b[1], b[2], b[3], ni.name); }
     char *ci = slurp("/proc/cpuinfo");
     if (kv(ci, "model name", v, sizeof v)) {
         int cores = 0; for (char *p = ci; (p = strstr(p, "processor")); p += 9) cores++;

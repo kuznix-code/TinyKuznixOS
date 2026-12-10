@@ -429,7 +429,7 @@ static s64 do_mremap(u64 old, u64 oldlen, u64 newlen, u64 flags, u64 newaddr) {
 static s64 do_uname(u64 ub) {
     char u[390];
     memset(u, 0, sizeof u);
-    const char *f[6] = {"Linux", hostname, "6.6.0-tinykuznix", "#1 " TK_NAME " " TK_VERSION, "x86_64", domainname};
+    const char *f[6] = {TK_NAME, hostname, TK_VERSION, "#1 " TK_NAME " " TK_VERSION, "x86_64", domainname};
     for (int i = 0; i < 6; i++) memcpy(u + i * 65, f[i], strlen(f[i]));
     return copy_to_user(ub, u, sizeof u);
 }
