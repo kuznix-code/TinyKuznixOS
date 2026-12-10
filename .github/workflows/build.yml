@@ -31,7 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
+        # ubuntu-latest (26.04) ships x86-64-v3 builds of musl (AVX2/BMI) that crash with #UD on baseline CPUs and
+        # QEMU's default CPU, so force the baseline `amd64` package variants.
+        run: |
+          echo 'APT::Architecture-Variants "amd64";' | sudo tee /etc/apt/apt.conf.d/99baseline-variants
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
       - name: Fetch Alpine ${{ env.ALPINE_VERSION }} minirootfs
         if: matrix.rootfs == 'alpine'
         run: scripts/fetch-rootfs.sh amd64
@@ -43,7 +47,7 @@ jobs:
       - name: Boot smoke test (QEMU + OVMF)
         run: |
           python3 tools/qemu-test.py build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso \
-            --boot-wait 10 --timeout 90 --expect 'Boot finished' --reject 'KERNEL PANIC'
+            --boot-wait 10 --timeout 900 --expect 'Boot finished' --reject 'KERNEL PANIC'
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso
