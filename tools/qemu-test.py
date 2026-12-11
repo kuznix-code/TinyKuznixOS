@@ -34,20 +34,24 @@ def main():
     ap.add_argument('--usb', action='store_true', help='attach usb-kbd + usb-mouse (qemu-xhci) in addition to PS/2')
     ap.add_argument('--nic', default=None, help='network model: e1000 | virtio-net-pci | none (default: QEMU default NIC)')
     ap.add_argument('--tablet', action='store_true', help='attach usb-tablet (absolute pointer)')
+    ap.add_argument('--bios', action='store_true', help='boot with legacy BIOS (SeaBIOS + GRUB) instead of UEFI/OVMF')
+    ap.add_argument('--usbdisk', action='store_true', help='with --bios: boot the ISO as a hard disk (hybrid MBR, like a USB stick)')
     ap.add_argument('--keep-log', default='')
     a = ap.parse_args()
 
     code = os.environ.get('OVMF_CODE', '/usr/share/OVMF/OVMF_CODE_4M.fd')
     vars_src = os.environ.get('OVMF_VARS', '/usr/share/OVMF/OVMF_VARS_4M.fd')
-    if not (os.path.exists(code) and shutil.which('qemu-system-x86_64')):
+    if not (a.bios or os.path.exists(code)) or not shutil.which('qemu-system-x86_64'):
         print('qemu-system-x86_64 / OVMF not found', file=sys.stderr); return 2
     tmp = tempfile.mkdtemp(prefix='tkqemu')
-    vars_ = os.path.join(tmp, 'vars.fd'); shutil.copy(vars_src, vars_)
+    vars_ = os.path.join(tmp, 'vars.fd')
+    if not a.bios: shutil.copy(vars_src, vars_)
     ser = os.path.join(tmp, 'serial.log'); mon = os.path.join(tmp, 'mon.sock')
     cmd = ['qemu-system-x86_64', '-machine', 'q35' + (',i8042=off' if os.environ.get('NO_PS2') else ''), '-m', str(a.ram), '-display', 'none', '-no-reboot',
            '-serial', 'file:' + ser, '-monitor', 'unix:%s,server,nowait' % mon,
-           '-drive', 'if=pflash,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,format=raw,file=' + vars_,
-           '-cdrom', a.iso, '-boot', 'd']
+           ]
+    if not a.bios: cmd += ['-drive', 'if=pflash,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,format=raw,file=' + vars_]
+    cmd += ['-drive', 'file=%s,format=raw,if=ide,media=disk' % a.iso] if (a.bios and a.usbdisk) else ['-cdrom', a.iso, '-boot', 'd']
     if a.nic is None and os.environ.get('NIC_EXTRA'): a.nic = 'e1000'
     if a.nic == 'none': cmd += ['-nic', 'none']
     elif a.nic: cmd += ['-nic', 'user,model=' + a.nic + os.environ.get('NIC_EXTRA', '')]

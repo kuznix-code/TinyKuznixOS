@@ -41,9 +41,13 @@ static void say(const char *s) {
 
 static u8 memmap[96 * 1024] __attribute__((aligned(16)));
 static u64 mm_size, mm_key, mm_dsz;
-u8 *tk_boot_kstack;
-static struct bootinfo bi;
-static u8 kmain_stack_dummy;
+extern struct bootinfo tk_bi;
+#define bi tk_bi
+extern u8 *tk_boot_kstack;
+void tk_time_init(u64 epoch, u64 tsc);
+u64 tk_days_from_civil(s64 y, u32 m, u32 d);
+void tk_add_free_range(u64 s, u64 e);
+void tk_call_on_stack(void (*fn)(struct bootinfo *), struct bootinfo *arg, void *stack_top);
 
 static u64 get_memmap(void) {
     mm_size = sizeof memmap;
@@ -66,25 +70,7 @@ static EFI_GUID G_GOP = {0x9042A9DE, 0x23DC, 0x4A38, {0x96, 0xFB, 0x7A, 0xDE, 0x
 
 struct EfiTime { u16 year; u8 month, day, hour, min, sec, pad1; u32 nsec; s16 tz; u8 dl, pad2; };
 
-static u64 days_from_civil(s64 y, u32 m, u32 d) {
-    y -= m <= 2;
-    s64 era = (y >= 0 ? y : y - 399) / 400;
-    u64 yoe = (u64)(y - era * 400);
-    u64 doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    u64 doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return (u64)(era * 146097) + doe - 719468;
-}
-
-static u64 boot_epoch; /* unix seconds at kernel start */
-static u64 boot_tsc;
-u64 uptime_ms(void) { return (rdtsc() - boot_tsc) / bi.tsc_per_ms; }
-u64 uptime_us(void) {
-    u64 t = rdtsc() - boot_tsc;
-    return (t / bi.tsc_per_ms) * 1000 + (t % bi.tsc_per_ms) * 1000 / bi.tsc_per_ms;
-}
-u64 realtime_sec(void) { return boot_epoch + uptime_ms() / 1000; }
-u64 realtime_us(void) { return boot_epoch * 1000000 + uptime_us(); }
-void set_realtime(u64 sec) { boot_epoch = sec - uptime_ms() / 1000; }
+static u64 boot_epoch0;
 
 void tk_poweroff(int reboot) {
     if (!reboot) {
@@ -98,15 +84,6 @@ void tk_poweroff(int reboot) {
 
 __attribute__((noreturn)) void kmain(struct bootinfo *);
 
-/* call fn(arg) on a new stack */
-void tk_call_on_stack(void (*fn)(struct bootinfo *), struct bootinfo *arg, void *stack_top);
-__asm__(".text\n.globl tk_call_on_stack\ntk_call_on_stack:\n"
-        " movq %r8, %rsp\n"
-        " movq %rcx, %r10\n"
-        " movq %rdx, %rcx\n"
-        " subq $32, %rsp\n"
-        " call *%r10\n"
-        " hlt\n");
 
 u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
     ST = st;
@@ -129,7 +106,7 @@ u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
     /* time + TSC calibration */
     struct EfiTime t = {0};
     ((u64(EFIAPI *)(void *, void *))RT[0])(&t, NULL);
-    boot_epoch = days_from_civil(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.min * 60 + t.sec;
+    boot_epoch0 = tk_days_from_civil(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.min * 60 + t.sec;
     u64 t0 = rdtsc();
     ((u64(EFIAPI *)(u64))BS[BS_STALL])(50000);
     bi.tsc_per_ms = (rdtsc() - t0) / 50;
@@ -164,7 +141,6 @@ u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
     }
     bi.ram_bytes = total;
     if (bestsz < 12 * 1024 * 1024) { say("not enough free memory (need ~12 MiB contiguous)\n"); return 1; }
-    if (bestsz > 512ULL * 1024 * 1024) bestsz = 512ULL * 1024 * 1024;
     bestsz &= ~4095ULL;
     u64 pa = best;
     u64 r = ((u64(EFIAPI *)(u32, u32, u64, u64 *))BS[BS_ALLOCPAGES])(2 /*AllocateAddress*/, 2 /*LoaderData*/, bestsz / 4096, &pa);
@@ -207,8 +183,12 @@ u64 EFIAPI efi_main(EFI_HANDLE image, struct SystemTable *st) {
     say("ExitBootServices failed\n");
     return 1;
 exited:
-    boot_tsc = rdtsc();
-    (void)kmain_stack_dummy;
+    tk_time_init(boot_epoch0, rdtsc());
+    /* every other free region (conventional RAM and the firmware's boot-services memory) joins the frame pool */
+    for (u64 o = 0; o + mm_dsz <= mm_size; o += mm_dsz) {
+        struct md *d = (struct md *)(memmap + o);
+        if (d->type == 7 || d->type == 3 || d->type == 4) tk_add_free_range(d->phys, d->phys + d->pages * 4096);
+    }
     tk_call_on_stack(kmain, &bi, main_stack + 65536);
     for (;;) __asm__ volatile("hlt");
 }

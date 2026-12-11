@@ -1,6 +1,6 @@
 # TinyKuznixOS 0.1.0
 
-A very small, **non-Linux** x86_64 UEFI kernel written in C that implements the **Linux syscall ABI**, so unmodified
+A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in C that implements the **Linux syscall ABI**, so unmodified
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
 starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Early prototype: **amd64 only**.
 
@@ -12,8 +12,15 @@ starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Ea
 | **desktop** | `make MODE=desktop` | `scripts/fetch-rootfs.sh && make MODE=desktop ROOTFS=build/rootfs-amd64` |
 
 GitHub Actions (`.github/workflows/build.yml`) builds all four and uploads the ISOs as artifacts. Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
-Needs: clang, lld, musl-tools (`musl-gcc`), python3 (+PIL), xorriso, mtools, dosfstools. `make run` boots in QEMU+OVMF.
-Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/sdX bs=4M` (UEFI only).
+Needs: clang, lld, musl-tools (`musl-gcc`), python3 (+PIL), xorriso, mtools, dosfstools, grub-pc-bin + grub-common (BIOS boot). `make run` boots in QEMU+OVMF.
+Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/sdX bs=4M` (works on UEFI *and* legacy BIOS machines: the ISO is a hybrid image).
+
+### Boot paths
+
+* **UEFI**: `EFI/BOOT/BOOTX64.EFI` on the ESP (`src/arch/x86_64/efi.c`).
+* **Legacy BIOS (CSM)**: GRUB (i386-pc, El Torito for CD/DVD, hybrid MBR for USB sticks) loads `/boot/tkkernel.bin` as a multiboot2 kernel with `/boot/initrd.tar` as a module (`src/arch/x86_64/bios.c`: 32-bit stub -> long mode -> same `kmain`). The same kernel objects are used; `tools/pe2mb2.py` turns the fixed-base PE into the multiboot2 image. Kernel command line (edit in GRUB): `mode=desktop|server`, `strace=1`. Test with `tools/qemu-test.py --bios [--usbdisk]`.
+* Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The root RAM disk is limited to 128 MiB on every system (`df` shows 128M).
+* Terminal: `TERM=linux`; ~45 common terminfo entries are installed in `/usr/share/terminfo` and `clear` wipes the whole screen. In desktop mode the machine first shows the same text boot log as server mode and the desktop opens after the multi-user target.
 
 * **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell.
 * **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window and mouse cursor.

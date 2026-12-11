@@ -11,8 +11,10 @@ endif
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
         src/core/sys_proc.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
         src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/e1000.c src/drivers/virtio_net.c src/net/net.c src/net/sock.c src/gui/gui.c \
-        src/arch/x86_64/cpu.c src/arch/x86_64/efi.c
+        src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
+EFIOBJ := $(OUT)/src/arch/x86_64/efi.o
+BIOSOBJ := $(OUT)/src/arch/x86_64/bios.o
 KCFLAGS := -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
            -mgeneral-regs-only -fshort-wchar -O2 -Wall -Wno-unused-function -fno-asynchronous-unwind-tables -fno-pic
 
@@ -32,19 +34,27 @@ $(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 
-$(OUT)/BOOTX64.EFI: $(KOBJ)
+$(OUT)/BOOTX64.EFI: $(KOBJ) $(EFIOBJ)
 	lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /fixed:no /base:0x140000000 /out:$@ $^
+
+# legacy BIOS kernel: the same objects linked at a fixed 1 MiB base, flattened into a multiboot2 image (GRUB loads it)
+$(OUT)/tkbios.exe: $(KOBJ) $(BIOSOBJ)
+	lld-link /subsystem:native /entry:bios_entry /nodefaultlib /fixed /base:0x100000 /out:$@ $^
+
+$(OUT)/tkkernel.bin: $(OUT)/tkbios.exe tools/pe2mb2.py
+	python3 tools/pe2mb2.py $< $@
 
 $(OUT)/root/bin/%: userland/%.c
 	@mkdir -p $(dir $@)
 	$(UCC) $(UCFLAGS) -o $@ $<
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
-$(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) Makefile
+$(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) tools/terminfo-install.sh Makefile
 	rm -rf $(OUT)/stage && mkdir -p $(OUT)/stage
 	[ -z "$(ROOTFS)" ] || cp -a $(ROOTFS)/. $(OUT)/stage/
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
 	cp -a $(OVERLAY)/. $(OUT)/stage/
+	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
 	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(OUT)/root/bin/gfxdemo $(OUT)/stage/usr/bin/
@@ -60,8 +70,8 @@ $(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLA
 	fi
 	python3 tools/mkinitrd.py $(OUT)/stage $@
 
-$(OUT)/tinykuznixos-$(ARCH).iso: $(OUT)/BOOTX64.EFI $(OUT)/initrd.tar
-	scripts/build-iso.sh $(OUT)/BOOTX64.EFI $(OUT)/initrd.tar $@
+$(OUT)/tinykuznixos-$(ARCH).iso: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/initrd.tar scripts/build-iso.sh
+	scripts/build-iso.sh $(OUT)/BOOTX64.EFI $(OUT)/initrd.tar $@ $(OUT)/tkkernel.bin
 
 run: iso
 	scripts/run-qemu.sh $(OUT)/tinykuznixos-$(ARCH).iso

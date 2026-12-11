@@ -13,6 +13,7 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/sysinfo.h>
 #include <sys/utsname.h>
 #include <time.h>
@@ -74,12 +75,56 @@ static int a_hostname(int c, char **v) { char b[64]; if (c > 1) return sethostna
 static int a_whoami(int c, char **v) { (void)c; (void)v; puts(getuid() ? "user" : "root"); return 0; }
 static int a_id(int c, char **v) { (void)c; (void)v; printf("uid=%d gid=%d\n", getuid(), getgid()); return 0; }
 static int a_sleep(int c, char **v) { if (c > 1) usleep((useconds_t)(atof(v[1]) * 1e6)); return 0; }
-static int a_clear(int c, char **v) { (void)c; (void)v; fputs("\033[H\033[2J\033[3J", stdout); return 0; }
+static int a_clear(int c, char **v) { (void)c; (void)v; fputs("\033[H\033[2J\033[3J", stdout); fflush(stdout); return 0; }
 static int a_sync(int c, char **v) { (void)c; (void)v; sync(); return 0; }
 static int a_env(int c, char **v) { (void)c; (void)v; extern char **environ; for (char **e = environ; *e; e++) puts(*e); return 0; }
 static int a_kill(int c, char **v) { int sig = SIGTERM, i = 1, rc = 0; if (c > 1 && v[1][0] == '-') { sig = atoi(v[1] + 1); i++; } for (; i < c; i++) if (kill(atoi(v[i]), sig)) rc = err("kill", v[i]); return rc; }
 static int a_uptime(int c, char **v) { (void)c; (void)v; return a_cat(2, (char *[]){"cat", "/proc/uptime", 0}); }
-static int a_free(int c, char **v) { (void)c; (void)v; FILE *f = fopen("/proc/meminfo", "r"); if (!f) return err("free", "/proc/meminfo"); char l[128]; while (fgets(l, sizeof l, f)) if (!strncmp(l, "Mem", 3) || !strncmp(l, "Buffers", 7) || !strncmp(l, "Cached", 6)) fputs(l, stdout); fclose(f); return 0; }
+static unsigned long long meminfo_kb(const char *key) {
+    FILE *f = fopen("/proc/meminfo", "r"); if (!f) return 0;
+    char l[128]; unsigned long long v = 0; size_t kl = strlen(key);
+    while (fgets(l, sizeof l, f)) if (!strncmp(l, key, kl) && l[kl] == ':') { v = strtoull(l + kl + 1, NULL, 10); break; }
+    fclose(f); return v;
+}
+static void hsize(char *o, size_t n, unsigned long long kb) {
+    if (kb >= 1048576) snprintf(o, n, "%.1fG", kb / 1048576.0); else if (kb >= 1024) snprintf(o, n, "%.1fM", kb / 1024.0); else snprintf(o, n, "%lluK", kb);
+}
+static int a_free(int c, char **v) {
+    int unit = 1; /* 0 = bytes, 1 = KiB, 2 = MiB, 3 = human */
+    for (int i = 1; i < c; i++) { if (!strcmp(v[i], "-b")) unit = 0; else if (!strcmp(v[i], "-k")) unit = 1; else if (!strcmp(v[i], "-m")) unit = 2; else if (!strcmp(v[i], "-h")) unit = 3; }
+    unsigned long long tot = meminfo_kb("MemTotal"), fr = meminfo_kb("MemFree"), av = meminfo_kb("MemAvailable"), sh = meminfo_kb("Shmem"), bc = meminfo_kb("Buffers") + meminfo_kb("Cached");
+    unsigned long long used = tot > fr + bc ? tot - fr - bc : 0;
+    unsigned long long vals[6] = {tot, used, fr, sh, bc, av};
+    char cell[6][16];
+    for (int i = 0; i < 6; i++) {
+        if (unit == 0) snprintf(cell[i], 16, "%llu", vals[i] * 1024); else if (unit == 1) snprintf(cell[i], 16, "%llu", vals[i]);
+        else if (unit == 2) snprintf(cell[i], 16, "%llu", vals[i] / 1024); else hsize(cell[i], 16, vals[i]);
+    }
+    printf("%-8s%12s%12s%12s%12s%12s%12s\n", "", "total", "used", "free", "shared", "buff/cache", "available");
+    printf("%-8s%12s%12s%12s%12s%12s%12s\n", "Mem:", cell[0], cell[1], cell[2], cell[3], cell[4], cell[5]);
+    printf("%-8s%12d%12d%12d\n", "Swap:", 0, 0, 0);
+    return 0;
+}
+static int a_df(int c, char **v) {
+    int human = 0;
+    for (int i = 1; i < c; i++) if (!strcmp(v[i], "-h")) human = 1;
+    printf("%-14s%12s%12s%12s %s %s\n", "Filesystem", human ? "Size" : "1K-blocks", "Used", "Available", "Use%", "Mounted on");
+    FILE *f = fopen("/proc/mounts", "r"); if (!f) return err("df", "/proc/mounts");
+    char l[256];
+    while (fgets(l, sizeof l, f)) {
+        char dev[64], mnt[128], type[32];
+        if (sscanf(l, "%63s %127s %31s", dev, mnt, type) != 3) continue;
+        if (strcmp(type, "tmpfs") && strcmp(type, "rootfs") && strcmp(type, "ramfs") && strcmp(type, "devtmpfs")) continue;
+        struct statvfs s;
+        if (statvfs(mnt, &s)) continue;
+        unsigned long long bs = s.f_frsize ? s.f_frsize : s.f_bsize, tot = s.f_blocks * bs / 1024, fr = s.f_bavail * bs / 1024, used = tot - s.f_bfree * bs / 1024;
+        char a[16], b[16], d[16];
+        if (human) { hsize(a, 16, tot); hsize(b, 16, used); hsize(d, 16, fr); } else { snprintf(a, 16, "%llu", tot); snprintf(b, 16, "%llu", used); snprintf(d, 16, "%llu", fr); }
+        printf("%-14s%12s%12s%12s %3llu%% %s\n", dev, a, b, d, tot ? (used * 100 + tot - 1) / tot : 0, mnt);
+    }
+    fclose(f);
+    return 0;
+}
 static int a_mount(int c, char **v) { if (c == 1) return a_cat(2, (char *[]){"cat", "/proc/mounts", 0}); if (c >= 4 && !strcmp(v[1], "-t")) return mount(v[2], v[c - 1], v[2], 0, NULL) ? err("mount", v[c - 1]) : 0; return 1; }
 static int a_ps(int c, char **v) {
     (void)c; (void)v; DIR *d = opendir("/proc"); struct dirent *e; printf("  PID STAT COMMAND\n");
@@ -256,7 +301,7 @@ static const struct { const char *n; int (*f)(int, char **); } T[] = {
     {"ifconfig", a_ifconfig}, {"nslookup", a_nslookup}, {"ping", a_ping}, {"wget", a_wget}, {"nc", a_nc},
     {"cat", a_cat}, {"sum", a_sum}, {"echo", a_echo}, {"true", a_true}, {"false", a_false}, {"pwd", a_pwd}, {"mkdir", a_mkdir}, {"rmdir", a_rmdir}, {"rm", a_rm}, {"cp", a_cp}, {"mv", a_mv}, {"ln", a_ln},
     {"touch", a_touch}, {"uname", a_uname}, {"hostname", a_hostname}, {"whoami", a_whoami}, {"id", a_id}, {"sleep", a_sleep}, {"clear", a_clear}, {"sync", a_sync}, {"env", a_env}, {"kill", a_kill},
-    {"uptime", a_uptime}, {"free", a_free}, {"mount", a_mount}, {"ps", a_ps}, {"ls", a_ls}, {"head", a_head}, {"wc", a_wc}, {"grep", a_grep}, {"stat", a_stat}, {"date", a_date},
+    {"uptime", a_uptime}, {"free", a_free}, {"df", a_df}, {"mount", a_mount}, {"ps", a_ps}, {"ls", a_ls}, {"head", a_head}, {"wc", a_wc}, {"grep", a_grep}, {"stat", a_stat}, {"date", a_date},
     {"reboot", a_reboot}, {"poweroff", a_poweroff}, {"halt", a_poweroff}, {"dmesg", a_dmesg},
 };
 

@@ -87,17 +87,22 @@ typedef long long s64;
 #define USTACK_TOP 0x8FFFFFF000ULL
 #define USTACK_SIZE (8ULL << 20)
 
+#define BI_MAXREG 48
 struct bootinfo {
     u64 fb_base;
     u32 fb_w, fb_h, fb_stride; /* stride in pixels */
     int fb_bgr;
-    u64 ram_bytes;
+    u64 ram_bytes;             /* all RAM the firmware reported as usable */
     u8 *initrd;
     u64 initrd_size;
-    u64 pool_base, pool_pages;
+    u64 pool_base, pool_pages; /* main frame-pool region (the kernel heap lives at its start) */
     u64 tsc_per_ms;
     void *rt; /* EFI runtime services */
     u64 image_base, image_size;
+    u32 nreg;                  /* extra free-RAM regions, handed to the frame allocator by main() */
+    struct { u64 base, pages; } reg[BI_MAXREG];
+    u32 boot_bios;             /* 1 = legacy BIOS boot (GRUB/multiboot2), 0 = UEFI */
+    char cmdline[256];         /* kernel command line (BIOS boot only) */
 };
 extern struct bootinfo *g_bi;
 
@@ -197,6 +202,10 @@ struct mm {
 extern u64 kernel_cr3;
 
 void mm_init(u64 base, u64 pages);
+void mm_add_region(u64 base, u64 pages);
+void *page_alloc_contig(u64 n);
+u64 mem_total_bytes(void); /* RAM the machine has (usable per firmware) */
+u64 mem_free_bytes(void);  /* RAM the kernel can still hand out (free frames + free kernel heap) */
 void *page_alloc(void); /* zeroed 4K frame */
 void page_free(void *p);
 u64 mm_free_pages(void);
@@ -220,6 +229,7 @@ int mm_protect(struct mm *m, u64 addr, u64 len, u32 prot);
 u64 mm_brk(struct mm *m, u64 newbrk);
 int mm_fault(struct mm *m, u64 va, u32 err);
 struct vma *mm_find_vma(struct mm *m, u64 va);
+void mm_sync(struct mm *m, u64 lo, u64 hi); /* write MAP_SHARED file pages back to their file */
 void *mm_kptr(struct mm *m, u64 va, int write); /* kernel pointer to a byte of user memory in mm m (NULL = EFAULT) */
 int mm_range_ok(struct mm *m, u64 va, u64 len, int write);
 u64 mm_user_pages(struct mm *m);
@@ -280,7 +290,10 @@ void poll_devices(void);
 void gfx_blit(int x, int y, int w, int h, const u32 *src);
 void gfx_info(u32 *w, u32 *h);
 void gui_init(struct bootinfo *bi, int gui);
+int gui_pending(void);
+void gui_start(void); /* desktop mode: leave the boot console and bring up the desktop (once init reached its target) */
 void term_write(const char *s, int n);
+void term_write_nl(const char *s, int n); /* LF -> CR LF */
 void gui_idle(void);
 void gui_refresh(void);
 void gui_mouse(int dx, int dy, int buttons);
@@ -377,6 +390,8 @@ struct files {
     u8 cloexec[NFD];
 };
 
+#define RAMDISK_PAGES 32768ULL /* the RAM disk is 128 MiB on every system */
+void ramdisk_stat(u64 *total, u64 *avail, u64 *used);
 void vfs_init(const u8 *initrd, u64 size);
 struct inode *vfs_root(void);
 struct inode *iget(struct inode *i);

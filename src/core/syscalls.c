@@ -40,6 +40,8 @@ s64 tk_syscall_dispatch(struct regs *r) {
         gui_refresh();
         return 0;
     case 1005: return gui_enabled();
+    case 1008: return gui_pending(); /* 1 while the desktop is requested but not started yet */
+    case 1007: gui_start(); return 0; /* gui_start: init reached its target, bring up the desktop (mode=desktop) */
     }
     if (nr >= 0 && nr < 1024 && !(warned[nr >> 3] & (1 << (nr & 7)))) {
         warned[nr >> 3] |= (u8)(1 << (nr & 7));

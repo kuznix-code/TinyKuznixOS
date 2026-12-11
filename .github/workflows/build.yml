@@ -10,7 +10,7 @@ on:
         default: "3.25"
 
 env:
-  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl
+  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl grub-pc-bin grub-common
 
 jobs:
   # The four ISO variants. `server` = no-desktop mode (full-screen console, the default); `desktop` = framebuffer desktop.

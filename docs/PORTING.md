@@ -4,7 +4,7 @@ The portable parts are `src/core/{klib,mm,syscalls,main}.c`, `src/fs/*`, `src/gu
 Everything machine-specific lives under `src/arch/<arch>/` plus `src/drivers/input.c` (PS/2) and the few x86 asm bits in `klib.c`.
 
 Per-arch checklist:
-1. Boot entry (UEFI PE/COFF app: `efi.c` shows memory map, GOP, ESP initrd load, ExitBootServices).
+1. Boot entry (UEFI PE/COFF app: `efi.c` shows memory map, GOP, ESP initrd load, ExitBootServices; legacy BIOS: `bios.c` multiboot2 entry under GRUB). Both fill `struct bootinfo` and call `kmain`; shared code is in `boot.c`.
 2. MMU: identity kernel map + 4 KiB user window (`vm_*` in `mm.c`, currently x86_64 4-level tables).
 3. Trap/syscall entry building `struct sysregs`; Linux syscall *numbers and register ABI differ per arch*
    (`syscalls.c` uses the x86_64 table; arm64/riscv64 use the asm-generic table, i686/armv7 their own).

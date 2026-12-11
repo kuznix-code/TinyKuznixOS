@@ -36,10 +36,23 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     serial_init();
     kprintf("\n" TK_NAME " " TK_VERSION " booting\n");
     mm_init(bi->pool_base, bi->pool_pages);
+    for (u32 i = 0; i < bi->nreg; i++) mm_add_region(bi->reg[i].base, bi->reg[i].pages);
     vm_init(bi);
     cpu_init();
     vfs_init(bi->initrd, bi->initrd_size);
     conf_load();
+    /* BIOS/GRUB kernel command line: mode=desktop|server, strace=1 (overrides /etc/tk.conf) */
+    {
+        const char *c = bi->cmdline;
+        for (; *c; c++) {
+            if ((c == bi->cmdline || c[-1] == ' ') && !strncmp(c, "mode=", 5)) {
+                int n = 0;
+                while (c[5 + n] && c[5 + n] != ' ' && n < (int)sizeof conf_mode - 1) { conf_mode[n] = c[5 + n]; n++; }
+                conf_mode[n] = 0;
+            }
+            if ((c == bi->cmdline || c[-1] == ' ') && !strncmp(c, "strace=1", 8)) g_strace = 1;
+        }
+    }
     int gui = !strcmp(conf_mode, "desktop");
     gui_init(bi, gui);
     sys_init(bi);
@@ -47,8 +60,9 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     tty_init();
 
     klog("\x1b[96m" TK_NAME " " TK_VERSION "\x1b[0m - tiny kernel, Linux-ABI compatible\n");
-    boot_ok("Memory: %d MB usable, %d MB free, kernel heap %d KB", (int)(bi->ram_bytes >> 20),
-            (int)((mm_free_pages() * 4096 + kheap_free()) >> 20), (int)(kheap_total() >> 10));
+    boot_ok("Memory: %d MB total, %d MB used, %d MB free, kernel heap %d KB, ramdisk %d MB", (int)(mem_total_bytes() >> 20),
+            (int)((mem_total_bytes() - mem_free_bytes()) >> 20), (int)(mem_free_bytes() >> 20), (int)(kheap_total() >> 10),
+            (int)(RAMDISK_PAGES >> 8));
     boot_ok("Display: %dx%d framebuffer, mode=%s", bi->fb_w, bi->fb_h, conf_mode);
     boot_ok("Root filesystem: initrd mounted (%d KB)", (int)(bi->initrd_size >> 10));
     if (!bi->initrd_size) boot_warn("no initrd.tar found on the boot volume");
@@ -63,6 +77,8 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
 
     spawn_init(conf_init);
     boot_ok("Starting %s", conf_init);
+    /* tkinit starts the desktop itself when it reaches its final target; any other init gets it right away */
+    if (gui && strcmp(conf_init, "/sbin/tkinit")) gui_start();
     for (;;) {
         if (g_respawn_init) {
             g_respawn_init = 0;
