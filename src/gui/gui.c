@@ -45,7 +45,13 @@ static const u32 pal[16] = {0x101418, 0xcc3b3b, 0x3bb36b, 0xd0a93b, 0x3b78cc, 0x
 /* ---- terminal state ---- */
 static int cols, rows, cx, cy, ox, oy; /* content origin in pixels */
 static u16 *cells;
-static int fgc = 7, bgc = 0, esc_state, esc_n, esc_p[4], caret_on;
+static u64 cells_cap;                  /* capacity of `cells` in entries */
+static int gui_want;                   /* mode=desktop requested: the desktop comes up after boot (gui_start) */
+/* escape-sequence parser + attributes */
+static int fgc = 7, bgc = 0, bold, rev, caret_on, cursor_vis = 1;
+static int esc_state, esc_np, esc_priv, esc_inter, esc_p[16], esc_str;
+static int rtop, rbot;                 /* scroll region (inclusive rows) */
+static int svx, svy, g0_gfx, utf_left, utf_cp;
 static int wx, wy, ww, wh;
 static int mx, my, mshown, drag, dgx, dgy, pbtn;
 
@@ -81,9 +87,11 @@ static void cell_draw(int c, int r) {
 }
 static void caret(int on) {
     if (!cells) return;
-    u16 v = cells[cy * cols + cx];
-    if (!on) { cell_draw(cx, cy); return; }
-    glyph(ox + cx * 8, oy + cy * 16, v & 0xFF, pal[(v >> 12) & 15], pal[(v >> 8) & 15]);
+    int x = cx >= cols ? cols - 1 : cx;
+    u16 v = cells[cy * cols + x];
+    if (!on) { cell_draw(x, cy); return; }
+    if (!cursor_vis) return;
+    glyph(ox + x * 8, oy + cy * 16, v & 0xFF, pal[(v >> 12) & 15], pal[(v >> 8) & 15]);
 }
 static void cells_draw_all(void) {
     for (int r = 0; r < rows; r++)
@@ -96,8 +104,9 @@ static void bar_draw(void) {
     text(10, 4, TK_NAME " " TK_VERSION, 0xffffff, C_BAR);
     char b[64];
     u64 s = uptime_ms() / 1000;
-    ksnprintf(b, sizeof b, "up %02d:%02d  mem %d/%d MB", (int)(s / 60 % 100), (int)(s % 60),
-              (int)((mm_total_pages() - mm_free_pages()) / 256), (int)(mm_total_pages() / 256));
+    u64 mt = mem_total_bytes() >> 20, mf = mem_free_bytes() >> 20;
+    ksnprintf(b, sizeof b, "up %02d:%02d  RAM %d used / %d MB (%d free)", (int)(s / 60 % 100), (int)(s % 60),
+              (int)(mt - mf), (int)mt, (int)mf);
     text(W - 10 - (int)strlen(b) * 8, 4, b, 0xa8c8e0, C_BAR);
 }
 
@@ -123,94 +132,275 @@ static void place_window(int nx, int ny) {
     ox = wx + 5; oy = wy + 26;
 }
 
+static void term_reset(void) {
+    fgc = 7; bgc = 0; bold = rev = 0; cursor_vis = 1;
+    esc_state = 0; esc_str = 0; g0_gfx = 0; utf_left = 0;
+    rtop = 0; rbot = rows - 1;
+    cx = cy = svx = svy = 0;
+}
+
+/* console geometry: the whole screen (boot console, server mode) */
+static void geometry_console(void) {
+    cols = W / 8; rows = H / 16; ox = oy = 0;
+}
+/* desktop geometry: a window with an 80x30 terminal */
+static void geometry_desktop(void) {
+    cols = (W - 40) / 8; if (cols > 80) cols = 80;
+    rows = (H - 24 - 60) / 16; if (rows > 30) rows = 30;
+    ww = cols * 8 + 10; wh = rows * 16 + 31;
+    place_window((W - ww) / 2, 24 + (H - 24 - wh) / 2);
+    mx = W / 2; my = H / 2;
+}
+
+/* The machine always boots into the full-screen text console, so the boot log looks the same in server and desktop
+ * mode. With mode=desktop, init calls gui_start() once it has reached its final target and the desktop replaces it. */
 void gui_init(struct bootinfo *bi, int gui) {
     fb = (u32 *)bi->fb_base; W = bi->fb_w; H = bi->fb_h; S = bi->fb_stride;
     swap = !bi->fb_bgr;
+    gui_on = 0;
+    gui_want = gui;
     if (!fb || !W) { cells = NULL; return; }
-    gui_on = gui;
-    if (gui) {
-        cols = (W - 40) / 8; if (cols > 80) cols = 80;
-        rows = (H - 24 - 60) / 16; if (rows > 30) rows = 30;
-        ww = cols * 8 + 10; wh = rows * 16 + 31;
-        place_window((W - ww) / 2, 24 + (H - 24 - wh) / 2);
-        mx = W / 2; my = H / 2;
-    } else {
-        cols = W / 8; rows = H / 16; ox = oy = 0;
-    }
-    cells = page_alloc();
-    /* cells need cols*rows*2 bytes: up to 4800 B for gui; full-screen mode may need more -> take extra pages */
+    geometry_console();
     u64 need = (u64)cols * rows * 2;
-    if (need > 4096) {
-        u8 *first = (u8 *)cells;
-        u64 n = (need + 4095) / 4096;
-        /* frames come from a LIFO list built in ascending order, so consecutive allocs are adjacent */
-        for (u64 i = 1; i < n; i++) {
-            u8 *p = page_alloc();
-            if (p != first + i * 4096) { cells = NULL; return; }
-        }
-    }
+    if (need < 80 * 30 * 2) need = 80 * 30 * 2;
+    cells = page_alloc_contig((need + 4095) / 4096);
+    if (!cells) return;
+    cells_cap = need / 2;
+    term_reset();
     for (int i = 0; i < cols * rows; i++) cells[i] = ' ' | (7 << 8);
+    rect(0, 0, W, H, pal[0]);
     desktop_draw();
     caret(1); caret_on = 1;
+}
+
+void gui_start(void) {
+    if (!gui_want || gui_on || !cells) return;
+    mouse_hide();
+    gui_on = 1;
+    geometry_desktop();
+    term_reset();
+    for (int i = 0; i < cols * rows; i++) cells[i] = ' ' | (7 << 8);
+    desktop_draw();
+    caret(1);
     mouse_show();
 }
 
-static void scroll(void) {
-    memmove(cells, cells + cols, (u64)cols * (rows - 1) * 2);
-    for (int c = 0; c < cols; c++) cells[(rows - 1) * cols + c] = ' ' | (fgc << 8) | (bgc << 12);
-    for (int y = 0; y < (rows - 1) * 16; y++)
-        memcpy(fb + (u64)(oy + y) * S + ox, fb + (u64)(oy + y + 16) * S + ox, (u64)cols * 8 * 4);
-    for (int c = 0; c < cols; c++) cell_draw(c, rows - 1);
+/* ---------------- terminal emulation (VT100/ECMA-48 subset that TERM=linux and xterm programs use) ---------------- */
+static u16 blank(void) { return (u16)(' ' | (fgc << 8) | (bgc << 12)); }
+static void row_clear(int r, int c0, int c1) { /* [c0, c1) */
+    if (c0 < 0) c0 = 0;
+    if (c1 > cols) c1 = cols;
+    for (int c = c0; c < c1; c++) { cells[r * cols + c] = blank(); cell_draw(c, r); }
+}
+static void row_redraw(int r) { for (int c = 0; c < cols; c++) cell_draw(c, r); }
+
+/* scroll rows [t, b] up by n lines (n > 0) or down (n < 0) */
+static void region_scroll(int t, int b, int n) {
+    int h = b - t + 1;
+    if (h <= 0 || n == 0) return;
+    int k = n > 0 ? n : -n;
+    if (k > h) k = h;
+    if (k < h) {
+        if (n > 0) memmove(cells + t * cols, cells + (t + k) * cols, (u64)cols * (h - k) * 2);
+        else memmove(cells + (t + k) * cols, cells + t * cols, (u64)cols * (h - k) * 2);
+        int src = n > 0 ? t + k : t, dst = n > 0 ? t : t + k;
+        int lines = (h - k) * 16;
+        if (n > 0) {
+            for (int y = 0; y < lines; y++)
+                memcpy(fb + (u64)(oy + dst * 16 + y) * S + ox, fb + (u64)(oy + src * 16 + y) * S + ox, (u64)cols * 8 * 4);
+        } else {
+            for (int y = lines - 1; y >= 0; y--)
+                memcpy(fb + (u64)(oy + dst * 16 + y) * S + ox, fb + (u64)(oy + src * 16 + y) * S + ox, (u64)cols * 8 * 4);
+        }
+    }
+    int c0 = n > 0 ? b - k + 1 : t, c1 = n > 0 ? b + 1 : t + k;
+    for (int r = c0; r < c1; r++) row_clear(r, 0, cols);
 }
 
-static void put(int c) {
-    if (c == '\n') { cx = 0; if (++cy >= rows) { cy = rows - 1; scroll(); } return; }
-    if (c == '\r') { cx = 0; return; }
-    if (c == '\b') { if (cx > 0) cx--; return; }
-    if (c == '\t') { cx = (cx + 8) & ~7; if (cx >= cols) cx = cols - 1; return; }
-    if (c < 32 || c > 126) return;
-    if (cx >= cols) { cx = 0; if (++cy >= rows) { cy = rows - 1; scroll(); } }
-    cells[cy * cols + cx] = (u16)(c | (fgc << 8) | (bgc << 12));
+static void linefeed(void) {
+    if (cy == rbot) region_scroll(rtop, rbot, 1);
+    else if (cy < rows - 1) cy++;
+}
+static void revindex(void) {
+    if (cy == rtop) region_scroll(rtop, rbot, -1);
+    else if (cy > 0) cy--;
+}
+
+/* box-drawing / DEC special graphics -> the closest ASCII for our 8x16 font */
+static int gfx_map(int c) {
+    switch (c) {
+    case 'q': return '-'; case 'x': return '|'; case 'l': case 'k': case 'm': case 'j': case 'n': case 't': case 'u':
+    case 'v': case 'w': case '`': return '+'; case 'a': return '#'; case 'f': return 'o'; case 'g': return '+';
+    case '~': return '.'; case 'o': case 'p': case 'r': case 's': return '-'; case 'y': return '<'; case 'z': return '>';
+    case '{': return 'p'; case '|': return '!'; case '}': return 'L'; case '0': return '#'; case ',': return '<';
+    case '+': return '>'; case '-': return '^'; case '.': return 'v'; case 'h': return '#'; case 'i': return '#';
+    }
+    return c;
+}
+static int cp_to_ascii(int cp) {
+    if (cp >= 0x2500 && cp <= 0x257F) {
+        if ((cp >= 0x2500 && cp <= 0x2503) || cp == 0x254C || cp == 0x254D || (cp >= 0x2550 && cp <= 0x2551)) return (cp & 1) ? '|' : '-';
+        return '+';
+    }
+    switch (cp) {
+    case 0x2018: case 0x2019: return '\''; case 0x201C: case 0x201D: return '"'; case 0x2013: case 0x2014: case 0x2212: return '-';
+    case 0x2022: case 0x25CF: case 0x00B7: return '*'; case 0x2026: return '.'; case 0x00A0: return ' ';
+    case 0x2190: return '<'; case 0x2192: return '>'; case 0x2191: return '^'; case 0x2193: return 'v';
+    case 0x2588: case 0x2593: case 0x2592: case 0x2591: case 0x25A0: return '#';
+    case 0xFEFF: case 0x200B: return 0;
+    }
+    return cp < 128 ? cp : '?';
+}
+
+static void put_cell(int c) {
+    if (cx >= cols) { cx = 0; linefeed(); }
+    int f = (bold && fgc < 8) ? fgc + 8 : fgc, b = bgc;
+    if (rev) { int t = f; f = b; b = t; }
+    cells[cy * cols + cx] = (u16)(c | (f << 8) | (b << 12));
     cell_draw(cx, cy);
     cx++;
 }
 
+static void put(int c) {
+    switch (c) {
+    case '\n': case 11: case 12: linefeed(); return; /* the tty layer already turned LF into CR LF when ONLCR is on */
+    case '\r': cx = 0; return;
+    case '\b': if (cx >= cols) cx = cols - 1; if (cx > 0) cx--; return;
+    case '\t': { int n = (cx + 8) & ~7; cx = n >= cols ? cols - 1 : n; return; }
+    case 7: case 14: case 15: case 0: return;
+    }
+    if (c < 32 || c == 127) return;
+    if (c >= 0x80) { /* UTF-8 */
+        if (c >= 0xC0) {
+            utf_left = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+            utf_cp = c & (0x3F >> utf_left);
+            return;
+        }
+        if (!utf_left) return;
+        utf_cp = (utf_cp << 6) | (c & 0x3F);
+        if (--utf_left) return;
+        c = cp_to_ascii(utf_cp);
+        if (!c) return;
+    } else if (g0_gfx) c = gfx_map(c);
+    if (c < 32 || c > 126) c = '?';
+    put_cell(c);
+}
+
+static int map256(int n) { /* xterm 256-colour index -> our 16-colour palette */
+    if (n < 16) return n;
+    int r, g, b;
+    if (n >= 232) { int l = n - 232; return l < 6 ? 0 : l < 12 ? 8 : l < 18 ? 7 : 15; }
+    n -= 16; r = n / 36; g = n / 6 % 6; b = n % 6;
+    int i = (r >= 3 ? 1 : 0) | (g >= 3 ? 2 : 0) | (b >= 3 ? 4 : 0);
+    if (!i) return (r | g | b) ? 8 : 0;
+    return (r >= 4 || g >= 4 || b >= 4) ? i + 8 : i;
+}
+static int mapRGB(int r, int g, int b) {
+    int i = (r >= 128 ? 1 : 0) | (g >= 128 ? 2 : 0) | (b >= 128 ? 4 : 0);
+    if (!i) return (r | g | b) >= 64 ? 8 : 0;
+    return (r >= 192 || g >= 192 || b >= 192) ? i + 8 : i;
+}
+
+static void sgr(void) {
+    int n = esc_np ? esc_np : 1;
+    for (int i = 0; i < n; i++) {
+        int p = esc_p[i];
+        if (p == 0) { fgc = 7; bgc = 0; bold = rev = 0; }
+        else if (p == 1) bold = 1;
+        else if (p == 22) bold = 0;
+        else if (p == 7) rev = 1;
+        else if (p == 27) rev = 0;
+        else if (p >= 30 && p <= 37) fgc = p - 30;
+        else if (p >= 90 && p <= 97) fgc = p - 90 + 8;
+        else if (p >= 40 && p <= 47) bgc = p - 40;
+        else if (p >= 100 && p <= 107) bgc = p - 100 + 8;
+        else if (p == 39) fgc = 7;
+        else if (p == 49) bgc = 0;
+        else if ((p == 38 || p == 48) && i + 1 < n) {
+            int c = -1;
+            if (esc_p[i + 1] == 5 && i + 2 < n) { c = map256(esc_p[i + 2]); i += 2; }
+            else if (esc_p[i + 1] == 2 && i + 4 < n) { c = mapRGB(esc_p[i + 2], esc_p[i + 3], esc_p[i + 4]); i += 4; }
+            else i = n;
+            if (c >= 0) { if (p == 38) fgc = c; else bgc = c; }
+        }
+    }
+}
+
+static int arg(int i, int dflt) { return (i < esc_np && esc_p[i]) ? esc_p[i] : dflt; }
+
 static void csi(int fin) {
-    int a = esc_p[0], b = esc_p[1];
+    int a = arg(0, 1);
+    if (cx >= cols && fin != 'm') cx = cols - 1;
+    if (esc_priv == '?') { /* DEC private modes */
+        if (fin == 'h' || fin == 'l')
+            for (int i = 0; i < (esc_np ? esc_np : 1); i++)
+                if (esc_p[i] == 25) cursor_vis = fin == 'h';
+        return;
+    }
+    if (esc_priv || esc_inter) return;
     switch (fin) {
-    case 'm':
-        for (int i = 0; i < (esc_n ? esc_n : 1); i++) {
-            int p = esc_p[i];
-            if (p == 0) fgc = 7, bgc = 0;
-            else if (p >= 30 && p <= 37) fgc = p - 30;
-            else if (p >= 90 && p <= 97) fgc = p - 90 + 8;
-            else if (p >= 40 && p <= 47) bgc = p - 40;
-            else if (p == 39) fgc = 7;
-            else if (p == 49) bgc = 0;
-            else if (p == 1 && fgc < 8) fgc += 8;
-        }
+    case 'm': sgr(); break;
+    case 'H': case 'f': cy = arg(0, 1) - 1; cx = arg(1, 1) - 1; if (cy >= rows) cy = rows - 1; if (cx >= cols) cx = cols - 1; break;
+    case 'A': case 'F': cy -= a; if (cy < rtop && cy + a >= rtop) cy = rtop; if (cy < 0) cy = 0; if (fin == 'F') cx = 0; break;
+    case 'B': case 'E': cy += a; if (cy > rbot && cy - a <= rbot) cy = rbot; if (cy >= rows) cy = rows - 1; if (fin == 'E') cx = 0; break;
+    case 'C': case 'a': cx += a; if (cx >= cols) cx = cols - 1; break;
+    case 'D': cx -= a; if (cx < 0) cx = 0; break;
+    case 'G': case '`': cx = a - 1; if (cx >= cols) cx = cols - 1; break;
+    case 'd': cy = a - 1; if (cy >= rows) cy = rows - 1; break;
+    case 'J': {
+        int m = esc_np ? esc_p[0] : 0;
+        if (m == 0) { row_clear(cy, cx, cols); for (int r = cy + 1; r < rows; r++) row_clear(r, 0, cols); }
+        else if (m == 1) { for (int r = 0; r < cy; r++) row_clear(r, 0, cols); row_clear(cy, 0, cx + 1); }
+        else if (m == 2 || m == 3) for (int r = 0; r < rows; r++) row_clear(r, 0, cols);
         break;
-    case 'H': case 'f':
-        cy = (a ? a : 1) - 1; cx = (b ? b : 1) - 1;
-        if (cy >= rows) cy = rows - 1;
-        if (cx >= cols) cx = cols - 1;
+    }
+    case 'K': {
+        int m = esc_np ? esc_p[0] : 0;
+        if (m == 0) row_clear(cy, cx, cols); else if (m == 1) row_clear(cy, 0, cx + 1); else if (m == 2) row_clear(cy, 0, cols);
         break;
-    case 'A': cy -= a ? a : 1; if (cy < 0) cy = 0; break;
-    case 'B': cy += a ? a : 1; if (cy >= rows) cy = rows - 1; break;
-    case 'C': cx += a ? a : 1; if (cx >= cols) cx = cols - 1; break;
-    case 'D': cx -= a ? a : 1; if (cx < 0) cx = 0; break;
-    case 'J':
-        if (a == 2 || a == 3) {
-            for (int i = 0; i < cols * rows; i++) cells[i] = ' ' | (7 << 8);
-            cells_draw_all();
-        }
+    }
+    case 'L': if (cy >= rtop && cy <= rbot) region_scroll(cy, rbot, -a); break;
+    case 'M': if (cy >= rtop && cy <= rbot) region_scroll(cy, rbot, a); break;
+    case 'S': region_scroll(rtop, rbot, a); break;
+    case 'T': region_scroll(rtop, rbot, -a); break;
+    case 'P': {
+        if (a > cols - cx) a = cols - cx;
+        memmove(&cells[cy * cols + cx], &cells[cy * cols + cx + a], (u64)(cols - cx - a) * 2);
+        for (int c = cols - a; c < cols; c++) cells[cy * cols + c] = blank();
+        row_redraw(cy);
         break;
-    case 'K':
-        for (int c = (a == 1 ? 0 : cx); c < (a == 1 ? cx + 1 : cols); c++) {
-            cells[cy * cols + c] = ' ' | (fgc << 8) | (bgc << 12);
-            cell_draw(c, cy);
-        }
+    }
+    case '@': {
+        if (a > cols - cx) a = cols - cx;
+        memmove(&cells[cy * cols + cx + a], &cells[cy * cols + cx], (u64)(cols - cx - a) * 2);
+        for (int c = cx; c < cx + a; c++) cells[cy * cols + c] = blank();
+        row_redraw(cy);
         break;
+    }
+    case 'X': row_clear(cy, cx, cx + a); break;
+    case 'r': {
+        int t = arg(0, 1) - 1, b = arg(1, rows) - 1;
+        if (b >= rows) b = rows - 1;
+        if (t < b) { rtop = t; rbot = b; cx = 0; cy = 0; }
+        break;
+    }
+    case 's': svx = cx; svy = cy; break;
+    case 'u': cx = svx; cy = svy; break;
+    }
+}
+
+static void esc_final(int c) { /* ESC <c> */
+    switch (c) {
+    case 'c': { /* RIS: full reset */
+        term_reset();
+        for (int r = 0; r < rows; r++) row_clear(r, 0, cols);
+        break;
+    }
+    case 'D': linefeed(); break;
+    case 'E': cx = 0; linefeed(); break;
+    case 'M': revindex(); break;
+    case '7': svx = cx; svy = cy; break;
+    case '8': cx = svx; cy = svy; break;
     }
 }
 
@@ -220,21 +410,59 @@ void term_write(const char *s, int n) {
     caret(0);
     for (int i = 0; i < n; i++) {
         u8 ch = (u8)s[i];
-        if (esc_state == 0) {
-            if (ch == 0x1b) esc_state = 1;
-            else put(ch);
-        } else if (esc_state == 1) {
-            if (ch == '[') { esc_state = 2; esc_n = 0; esc_p[0] = esc_p[1] = esc_p[2] = esc_p[3] = 0; }
+        if (ch == 0x18 || ch == 0x1a) { esc_state = 0; continue; } /* CAN / SUB abort a sequence */
+        switch (esc_state) {
+        case 0: /* ground */
+            if (ch == 0x1b) esc_state = 1; else put(ch);
+            break;
+        case 1: /* after ESC */
+            if (ch == '[') { esc_state = 2; esc_np = 0; esc_priv = 0; esc_inter = 0; for (int k = 0; k < 16; k++) esc_p[k] = 0; }
+            else if (ch == ']' || ch == 'P' || ch == '^' || ch == '_' || ch == 'X') esc_state = 4; /* OSC / DCS / PM / APC / SOS: swallow */
+            else if (ch == '(') esc_state = 5;
+            else if (ch == ')' || ch == '*' || ch == '+' || ch == '#' || ch == '%' || ch == ' ') esc_state = 6; /* one more byte */
+            else { esc_final(ch); esc_state = 0; }
+            break;
+        case 2: /* CSI */
+            if (ch >= '0' && ch <= '9') {
+                if (esc_np == 0) esc_np = 1;
+                if (esc_np <= 16) esc_p[esc_np - 1] = esc_p[esc_np - 1] * 10 + (ch - '0');
+            } else if (ch == ';' || ch == ':') {
+                if (esc_np == 0) esc_np = 1;
+                if (esc_np < 16) esc_np++;
+            } else if (ch >= '<' && ch <= '?') esc_priv = ch;
+            else if (ch >= 0x20 && ch <= 0x2F) esc_inter = ch;
+            else if (ch >= 0x40 && ch <= 0x7E) { csi(ch); esc_state = 0; }
+            else if (ch == 0x1b) esc_state = 1;
+            else if (ch < 0x20) put(ch); /* control characters inside a sequence still act */
             else esc_state = 0;
-        } else {
-            if (ch >= '0' && ch <= '9') { if (esc_n == 0) esc_n = 1; esc_p[esc_n - 1] = esc_p[esc_n - 1] * 10 + ch - '0'; }
-            else if (ch == ';') { if (esc_n < 4) esc_n++; if (esc_n == 1) esc_n = 2; }
-            else if (ch == '?') { }
-            else { csi(ch); esc_state = 0; }
+            break;
+        case 4: /* string: ends at BEL or ESC \ */
+            if (ch == 7) esc_state = 0;
+            else if (ch == 0x1b) esc_state = 7;
+            break;
+        case 7: esc_state = ch == '\\' ? 0 : 4; break;
+        case 5: /* ESC ( x : G0 charset */
+            g0_gfx = ch == '0' || ch == '2';
+            esc_state = 0;
+            break;
+        case 6: esc_state = 0; break;
+        default: esc_state = 0;
         }
     }
     caret(1);
     mouse_show();
+}
+
+/* same, but LF is expanded to CR LF (kernel messages and tty output with ONLCR) */
+void term_write_nl(const char *s, int n) {
+    int st = 0;
+    for (int i = 0; i < n; i++)
+        if (s[i] == '\n') {
+            if (i > st) term_write(s + st, i - st);
+            term_write("\r\n", 2);
+            st = i + 1;
+        }
+    if (n > st) term_write(s + st, n - st);
 }
 
 void term_size(int *c, int *r) { *c = cols; *r = rows; }
@@ -270,6 +498,7 @@ void gui_mouse_abs(int x, int y, int btn) {
     gui_mouse(x - mx, y - my, btn);
 }
 int gui_enabled(void) { return gui_on; }
+int gui_pending(void) { return gui_want && !gui_on && cells != NULL; }
 
 static u64 last_bar;
 void gui_idle(void) {

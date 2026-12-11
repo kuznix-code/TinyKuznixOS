@@ -156,6 +156,40 @@ static void shutdown_(int cmd) {
     reboot(cmd);
     for (;;) pause();
 }
+/* extension syscall 1006: kernel network state (the kernel runs DHCP at boot) */
+struct net_info { unsigned char mac[6]; unsigned char up, pad; unsigned ip, mask, gw, dns; char name[8]; unsigned long long rx_pkts, tx_pkts, rx_bytes, tx_bytes; };
+static void ip4(char *o, unsigned ip) { unsigned char *b = (unsigned char *)&ip; sprintf(o, "%u.%u.%u.%u", b[0], b[1], b[2], b[3]); }
+
+/* "tkinit netup": wait for the kernel's DHCP lease, then write /etc/resolv.conf and /etc/hosts. Works the same on the
+ * built-in userland and on an Alpine rootfs (no dependency on ifconfig flags). Exit 0 = network up or no NIC. */
+static int netup_verbose;
+static int netup(void) {
+    struct net_info ni;
+    double t_end = now() + 10;
+    for (;;) {
+        memset(&ni, 0, sizeof ni);
+        if (syscall(1006, &ni) != 0) { puts("network: kernel network info unavailable"); return 1; }
+        if (!ni.name[0]) { puts("network: no supported network card, skipping"); return 0; }
+        if (ni.up && ni.ip) break;
+        if (now() > t_end) { printf("network: %s has no address (no DHCP lease / no link)\n", ni.name); return 1; }
+        usleep(200000);
+    }
+    char a[20], g[20], d[20], h[64];
+    ip4(a, ni.ip); ip4(g, ni.gw); ip4(d, ni.dns ? ni.dns : ni.gw);
+    if (gethostname(h, sizeof h)) strcpy(h, "tinykuznix");
+    mkdir("/etc", 0755);
+    FILE *f = fopen("/etc/resolv.conf", "w");
+    if (!f) { puts("network: cannot write /etc/resolv.conf"); return 1; }
+    fprintf(f, "nameserver %s\n", d);
+    if (ni.gw && ni.gw != (ni.dns ? ni.dns : ni.gw)) fprintf(f, "nameserver %s\n", g);
+    fputs("options timeout:3 attempts:2\n", f);
+    fclose(f);
+    f = fopen("/etc/hosts", "w");
+    if (f) { fprintf(f, "127.0.0.1 localhost %s\n::1 localhost\n", h); fclose(f); }
+    if (netup_verbose) printf("network: %s %s gw %s dns %s\n", ni.name, a, g, d);
+    return 0;
+}
+
 static volatile int want_down;
 static void on_term(int s) { want_down = s == SIGUSR1 ? RB_POWER_OFF : s == SIGINT ? RB_AUTOBOOT : RB_POWER_OFF; }
 
@@ -164,14 +198,21 @@ int main(int argc, char **argv) {
         /* tkinit reboot|poweroff|halt as a telinit-style helper */
         if (argc > 1 && !strcmp(argv[1], "reboot")) return kill(1, SIGINT) ? 1 : 0;
         if (argc > 1 && (!strcmp(argv[1], "poweroff") || !strcmp(argv[1], "halt"))) return kill(1, SIGUSR1) ? 1 : 0;
-        fprintf(stderr, "tkinit must run as PID 1 (use: tkinit reboot|poweroff)\n");
+        if (argc > 1 && !strcmp(argv[1], "netup")) { netup_verbose = argc > 2 && !strcmp(argv[2], "-v"); return netup(); }
+        fprintf(stderr, "tkinit must run as PID 1 (use: tkinit reboot|poweroff|netup)\n");
         return 1;
     }
     double t0 = now();
-    signal(SIGINT, on_term); signal(SIGUSR1, on_term); signal(SIGTERM, on_term);
+    { /* no SA_RESTART: waitpid() must return EINTR so the main loop notices want_down */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = on_term;
+        sigaction(SIGINT, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGTERM, &sa, NULL);
+    }
     setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
     setenv("HOME", "/root", 1);
     setenv("TERM", "linux", 1);
+    setenv("TERMINFO_DIRS", "/usr/share/terminfo:/etc/terminfo:/lib/terminfo", 1);
     conf();
     if (banner) {
         char *os = rd("/etc/os-release");
@@ -206,6 +247,10 @@ int main(int argc, char **argv) {
     target("multi-user");
     printf("\n" G "Boot finished in %.2fs" N " - %d ok, %d failed\n\n", now() - t0, n_ok, n_fail);
     fflush(stdout);
+
+    /* mode=desktop: the machine booted into the same text console as server mode; now that the final target is
+     * reached the desktop replaces it (a no-op in server mode) */
+    if (syscall(1008) > 0) { usleep(700000); syscall(1007); }
 
     if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
     /* console respawn loop (getty-like) */

@@ -542,7 +542,8 @@ s64 proc_syscall(int nr, struct regs *r, int *ok) {
         if (A2 == 4 || A2 == 8) mm_zap(t->mm, A0, A0 + A1); /* DONTNEED / FREE */
         return 0;
     }
-    case 26: case 149: case 150: case 151: case 152: case 325: return 0; /* msync mlock munlock mlockall munlockall mlock2 */
+    case 26: mm_sync(t->mm, A0, A0 + A1); return 0; /* msync */
+    case 149: case 150: case 151: case 152: case 325: return 0; /* mlock munlock mlockall munlockall mlock2 */
     case 27: { /* mincore */
         u64 pages = (A1 + PAGE - 1) / PAGE;
         if (!uaccess_ok(A2, pages, 1)) return -EFAULT;
@@ -752,8 +753,8 @@ s64 proc_syscall(int nr, struct regs *r, int *ok) {
     case 99: {
         u64 s[14] = {0};
         s[0] = uptime_ms() / 1000;
-        s[4] = (mm_total_pages() * 4096 + kheap_total());
-        s[5] = (mm_free_pages() * 4096 + kheap_free());
+        s[4] = mem_total_bytes();
+        s[5] = mem_free_bytes();
         ((u16 *)s)[40] = (u16)task_count();
         ((u32 *)s)[26] = 1;
         return copy_to_user(A0, s, 112);

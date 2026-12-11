@@ -50,7 +50,8 @@ static void out(const char *s, int n) {
         if (s[i] == '\n' && (tio.oflag & OPOST) && (tio.oflag & ONLCR)) serial_putc('\r');
         serial_putc(s[i]);
     }
-    term_write(s, n);
+    if ((tio.oflag & OPOST) && (tio.oflag & ONLCR)) term_write_nl(s, n);
+    else term_write(s, n);
 }
 static void echo_ch(u8 c) {
     if (!(tio.lflag & ECHO)) return;

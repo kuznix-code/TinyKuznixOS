@@ -129,10 +129,14 @@ int procfs_gen(struct inode *i, char **out, u64 *outlen) {
     u64 up = uptime_ms();
     switch (i->pk) {
     case PK_MEMINFO: {
-        u64 tot = mem_kb(mm_total_pages()) + kheap_total() / 1024, fr = mem_kb(mm_free_pages()) + kheap_free() / 1024;
+        /* MemTotal = all RAM the machine reports as usable, MemFree = what the kernel can still hand out, so
+         * "used" (total - free) is everything in use, kernel included. */
+        u64 tot = mem_total_bytes() / 1024, fr = mem_free_bytes() / 1024;
+        u64 rtot, ravail, rused;
+        ramdisk_stat(&rtot, &ravail, &rused);
         P("MemTotal:       %llu kB\nMemFree:        %llu kB\nMemAvailable:   %llu kB\nBuffers:               0 kB\n", tot, fr, fr);
         P("Cached:                0 kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n");
-        P("Shmem:                 0 kB\nSlab:           %llu kB\n", (kheap_total() - kheap_free()) / 1024);
+        P("Shmem:        %9llu kB\nSlab:           %llu kB\n", mem_kb(rused), (kheap_total() - kheap_free()) / 1024);
         break;
     }
     case PK_UPTIME: P("%llu.%02llu %llu.%02llu\n", up / 1000, up % 1000 / 10, up / 1000, up % 1000 / 10); break;

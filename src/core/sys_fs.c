@@ -710,7 +710,9 @@ s64 fs_syscall(int nr, struct regs *r, int *ok) {
         u64 sf[15];
         memset(sf, 0, sizeof sf);
         sf[0] = 0x01021994; sf[1] = 4096;
-        sf[2] = (mm_total_pages() + 0) ; sf[3] = mm_free_pages(); sf[4] = mm_free_pages();
+        u64 rtot, ravail, rused;
+        ramdisk_stat(&rtot, &ravail, &rused);
+        sf[2] = rtot; sf[3] = ravail; sf[4] = ravail; /* blocks / bfree / bavail: a fixed 128 MiB ramdisk */
         sf[5] = 65536; sf[6] = 65000; sf[8] = 255; sf[9] = 4096;
         return copy_to_user(A1, sf, sizeof sf);
     }

@@ -13,8 +13,13 @@
 #define P_ADDR 0x000FFFFFFFFFF000ULL
 
 /* ================= frame pool ================= */
+/* Frames come from a free list (pages that have been freed) or, when that is empty, from "untouched" regions that
+ * are handed out in ascending order. Regions are never walked at boot, so any amount of RAM initialises instantly. */
+#define MAXREG 64
 static void *free_head;
 static u64 nfree, ntotal;
+static struct { u64 next, end; } reg[MAXREG];
+static int nreg, curreg;
 
 /* ================= kernel heap (first-fit with coalescing) ================= */
 struct hb { u64 sz, psz; }; /* sz: payload size | bit0 = free; psz: previous block payload size (0 = first) */
@@ -126,28 +131,56 @@ u64 kheap_free(void) { return heap_free_bytes; }
 u64 kheap_total(void) { return heap_total_bytes; }
 
 void mm_init(u64 base, u64 pages) {
-    /* the heap takes a contiguous chunk at the start of the pool: about 1/8, between 4 and 64 MiB */
+    /* the heap takes a contiguous chunk at the start of the main region: about 1/8, between 4 and 64 MiB */
     u64 hp = pages / 8;
     if (hp < 1024) hp = 1024;
     if (hp > 16384) hp = 16384;
     if (hp > pages / 2) hp = pages / 2;
     heap_init((u8 *)base, hp * PAGE);
     free_head = NULL;
-    for (u64 i = pages; i-- > hp;) {
-        void **p = (void **)(base + i * PAGE);
-        *p = free_head;
-        free_head = p;
-    }
+    nreg = curreg = 0;
+    reg[nreg].next = base + hp * PAGE;
+    reg[nreg].end = base + pages * PAGE;
+    nreg++;
     nfree = ntotal = pages - hp;
+}
+
+/* hand an additional free RAM region (page aligned) to the frame allocator */
+void mm_add_region(u64 base, u64 pages) {
+    if (!pages || nreg >= MAXREG) return;
+    reg[nreg].next = base;
+    reg[nreg].end = base + pages * PAGE;
+    nreg++;
+    nfree += pages;
+    ntotal += pages;
 }
 
 void *page_alloc(void) {
     void **p = free_head;
-    if (!p) return NULL;
-    free_head = *p;
+    if (p) {
+        free_head = *p;
+    } else {
+        while (curreg < nreg && reg[curreg].next >= reg[curreg].end) curreg++;
+        if (curreg >= nreg) return NULL;
+        p = (void **)reg[curreg].next;
+        reg[curreg].next += PAGE;
+    }
     nfree--;
     memset(p, 0, PAGE);
     return p;
+}
+
+/* n physically contiguous zeroed frames (only available from never-used region space; for early boot allocations) */
+void *page_alloc_contig(u64 n) {
+    for (int i = curreg; i < nreg; i++) {
+        if (reg[i].end - reg[i].next < n * PAGE) continue;
+        void *p = (void *)reg[i].next;
+        reg[i].next += n * PAGE;
+        nfree -= n;
+        memset(p, 0, n * PAGE);
+        return p;
+    }
+    return NULL;
 }
 void page_free(void *p) {
     *(void **)p = free_head;
@@ -155,6 +188,11 @@ void page_free(void *p) {
     nfree++;
 }
 u64 mm_free_pages(void) { return nfree; }
+u64 mem_total_bytes(void) {
+    u64 managed = ntotal * PAGE + heap_total_bytes;
+    return g_bi && g_bi->ram_bytes > managed ? g_bi->ram_bytes : managed;
+}
+u64 mem_free_bytes(void) { return nfree * PAGE + heap_free_bytes; }
 u64 mm_total_pages(void) { return ntotal; }
 
 /* ================= kernel page tables ================= */
@@ -191,6 +229,7 @@ void vm_init(struct bootinfo *bi) {
     kpml4[0] = (u64)kpdpt | P_PRESENT | P_WRITE | P_USER;
     map_identity(0, 0x100000000ULL); /* first 4 GiB (includes LAPIC/IOAPIC and most MMIO) */
     map_identity(bi->pool_base, bi->pool_pages * PAGE);
+    for (u32 i = 0; i < bi->nreg; i++) map_identity(bi->reg[i].base, bi->reg[i].pages * PAGE);
     map_identity(bi->fb_base, (u64)bi->fb_stride * bi->fb_h * 4);
     map_identity(bi->image_base, bi->image_size);
     map_identity((u64)bi->initrd - 98304, 98304 + bi->initrd_size); /* kernel stacks + initrd */
@@ -296,6 +335,8 @@ static void free_pt_tree(u64 *pdpt) {
 static void mm_destroy(struct mm *m) {
     if (read_cr3() == (u64)m->pml4) write_cr3(kernel_cr3);
     track_del(m);
+    for (int i = 0; i < m->nvma; i++)
+        if (m->vmas[i].ino && (m->vmas[i].flags & MAP_SHARED)) mm_sync(m, m->vmas[i].start, m->vmas[i].end);
     if (m->pd0)
         for (int i = 1; i < 16; i++) { /* low window page tables */
             if (!(m->pd0[i] & P_PRESENT) || (m->pd0[i] & P_HUGE)) continue;
@@ -386,7 +427,29 @@ static void vma_remove_at(struct mm *m, int pos) {
     m->nvma--;
 }
 
+static void unmap_pages(struct mm *m, u64 lo, u64 hi);
+/* MAP_SHARED file mappings are private copies of the file's pages; write the resident, writable ones back
+ * (msync / munmap / exit) so changes reach the file like they do on Linux. */
+void mm_sync(struct mm *m, u64 lo, u64 hi) {
+    lo &= ~(PAGE - 1);
+    hi = (hi + PAGE - 1) & ~(PAGE - 1);
+    for (u64 va = lo; va < hi; va += PAGE) {
+        struct vma *v = mm_find_vma(m, va);
+        if (!v || !v->ino || !(v->flags & MAP_SHARED)) continue;
+        u64 *pte = pte_get(m, va, 0);
+        if (!pte || !(*pte & P_PRESENT) || !(*pte & P_WRITE)) continue;
+        u64 rel = va - v->start;
+        if (rel >= v->fsz) continue;
+        u64 n = v->fsz - rel < PAGE ? v->fsz - rel : PAGE;
+        u64 fo = v->off + rel;
+        if (fo >= v->ino->size) continue;
+        if (fo + n > v->ino->size) n = v->ino->size - fo;
+        ino_write(v->ino, fo, (void *)(*pte & P_ADDR), n);
+    }
+}
+
 static void unmap_pages(struct mm *m, u64 lo, u64 hi) {
+    mm_sync(m, lo, hi);
     for (u64 va = lo; va < hi; va += PAGE) {
         u64 *pte = pte_get(m, va, 0);
         if (pte && (*pte & P_PRESENT)) {
@@ -624,7 +687,7 @@ struct mm *mm_fork(struct mm *old) {
     m->brk_start = old->brk_start; m->brk = old->brk; m->brk_limit = old->brk_limit;
     for (int i = 0; i < old->nvma; i++) {
         struct vma v = old->vmas[i];
-        if (v.ino) v.ino = iget(v.ino);
+        if (v.ino) { v.ino = iget(v.ino); v.flags = (v.flags & ~(u32)MAP_SHARED) | MAP_PRIVATE; }
         if (vma_insert_at(m, m->nvma, &v)) { mm_put(m); return NULL; }
         for (u64 va = v.start; va < v.end; va += PAGE) {
             u64 *spte = pte_get(old, va, 0);

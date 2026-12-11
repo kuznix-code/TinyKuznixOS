@@ -6,14 +6,28 @@
 static struct inode *root;
 static u64 next_ino = 2;
 
+/* ---- ramdisk accounting: the root filesystem and every tmpfs share one RAM disk that is 128 MiB on every system ----
+ * rd_used counts the pages of file data (initrd-backed files count their size, written files their allocated pages). */
+static u64 rd_used;
+static inline u64 npages(u64 bytes) { return (bytes + PAGE - 1) / PAGE; }
+void ramdisk_stat(u64 *total, u64 *avail, u64 *used) {
+    u64 f = rd_used < RAMDISK_PAGES ? RAMDISK_PAGES - rd_used : 0;
+    u64 phys = mm_free_pages();
+    if (f > phys) f = phys; /* not enough RAM left to back it: report what can really be written */
+    *total = RAMDISK_PAGES;
+    *avail = f;
+    *used = RAMDISK_PAGES - f;
+}
+
 struct inode *iget(struct inode *i) {
     if (i) i->refs++;
     return i;
 }
 
 static void ino_free_data(struct inode *i) {
+    if (i->ext && (i->mode & S_IFMT) == S_IFREG) { u64 n = npages(i->size); rd_used -= n < rd_used ? n : rd_used; }
     for (u64 k = 0; k < i->npg; k++)
-        if (i->pg[k]) page_free(i->pg[k]);
+        if (i->pg[k]) { page_free(i->pg[k]); if (rd_used) rd_used--; }
     kfree(i->pg);
     i->pg = NULL;
     i->npg = 0;
@@ -110,8 +124,10 @@ static int ino_own(struct inode *i) { /* copy initrd-backed data into pages */
         u64 c = i->size - k * PAGE;
         memcpy(p, i->ext + k * PAGE, c > PAGE ? PAGE : c);
         i->pg[k] = p;
+        rd_used++; /* the copy is charged page by page; the initrd-backed charge for the same bytes is dropped below */
     }
     i->ext = NULL;
+    rd_used -= n < rd_used ? n : rd_used;
     return 0;
 }
 
@@ -146,8 +162,10 @@ s64 ino_write(struct inode *i, u64 off, const void *buf, u64 n) {
         u64 pi = (off + done) / PAGE, po = (off + done) % PAGE, c = PAGE - po;
         if (c > n - done) c = n - done;
         if (!i->pg[pi]) {
+            if (rd_used >= RAMDISK_PAGES) return done ? (s64)done : -ENOSPC; /* the 128 MiB ramdisk is full */
             i->pg[pi] = page_alloc();
             if (!i->pg[pi]) return done ? (s64)done : -ENOSPC;
+            rd_used++;
         }
         memcpy(i->pg[pi] + po, s + done, c);
         done += c;
@@ -163,7 +181,7 @@ int ino_truncate(struct inode *i, u64 size) {
     if (size < i->size) {
         u64 keep = (size + PAGE - 1) / PAGE;
         for (u64 k = keep; k < i->npg; k++)
-            if (i->pg[k]) { page_free(i->pg[k]); i->pg[k] = NULL; }
+            if (i->pg[k]) { page_free(i->pg[k]); i->pg[k] = NULL; if (rd_used) rd_used--; }
         if (size % PAGE && keep && i->pg[keep - 1]) memset(i->pg[keep - 1] + size % PAGE, 0, PAGE - size % PAGE);
     } else if (ino_grow(i, (size + PAGE - 1) / PAGE)) return -ENOSPC;
     i->size = size;
@@ -421,6 +439,7 @@ void vfs_init(const u8 *initrd, u64 size) {
             n = vfs_new_inode(S_IFREG | (mode & 07777));
             n->ext = data;
             n->size = sz;
+            rd_used += npages(sz);
         } else if (type == '2') {
             n = vfs_new_inode(S_IFLNK | 0777);
             n->link = kstrdup(link);

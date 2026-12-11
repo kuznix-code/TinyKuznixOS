@@ -23,4 +23,4 @@ serial console, which is what musl/busybox expect (they fall back). The table is
 | IPC | SysV shm/sem/msg: ENOSYS (musl does not need them) |
 | Not supported | ptrace, bpf, perf_event_open, io_uring, keyctl, namespaces, seccomp (errno returned) |
 
-TinyKuznixOS extensions: 1000 fb_info, 1001 fb_blit, 1002 non-blocking key read, 1003 gui_idle, 1004 gui_refresh, 1005 gui_enabled, 1006 net_info (interface/address/counters).
+TinyKuznixOS extensions: 1000 fb_info, 1001 fb_blit, 1002 non-blocking key read, 1003 gui_idle, 1004 gui_refresh, 1005 gui_enabled, 1006 net_info (interface/address/counters), 1007 gui_start (switch the boot console to the desktop), 1008 gui_pending (1 = desktop mode wants to start).
