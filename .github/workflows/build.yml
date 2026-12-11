@@ -50,3 +50,22 @@ jobs:
         with:
           name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso
           path: build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
+
+  publish-release:
+    name: Publish ISO assets
+    if: github.event_name == 'release' && github.event.action == 'published'
+    needs: iso
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tinykuznixos-*-amd64-iso
+          path: dist
+          merge-multiple: true
+      - name: Upload assets to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" dist/* --clobber
