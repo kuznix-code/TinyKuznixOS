@@ -45,6 +45,12 @@ jobs:
         run: |
           if [ "${{ matrix.rootfs }}" = alpine ]; then ROOTFS=build/rootfs-amd64; fi
           make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS
+          # guard against #UD on baseline CPUs: our own userland must not contain AVX/BMI instructions
+          for f in build/amd64/root/bin/*; do
+            if objdump -d "$f" | grep -qE '\s(v[a-z0-9]+|andn|bextr|blsi|blsr|tzcnt|lzcnt|shlx|sarx|shrx|rorx|mulx|pdep|pext)\s'; then
+              echo "::error::$f uses instructions newer than x86-64 baseline (musl-tools built for x86-64-v3?)"; exit 1
+            fi
+          done
           mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
       - uses: actions/upload-artifact@v4
         with:

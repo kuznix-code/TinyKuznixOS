@@ -1,4 +1,4 @@
-# Roadmap (version stays 0.1.0 while the feature set below lands)
+# Roadmap (version stays 0.1.1 while the feature set below lands)
 
 Done: UEFI boot, framebuffer console/desktop, full Linux syscall surface (docs/SYSCALLS.md), fork/exec/threads/signals, musl userland,
 tkinit boot progress, tkfetch, PS/2 + xHCI USB input, 4 ISO variants in CI, TCP/IP networking (virtio-net, e1000).

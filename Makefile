@@ -24,7 +24,7 @@ ifeq ($(filter $(MODE),server desktop),)
 $(error MODE must be server or desktop)
 endif
 UCC     ?= musl-gcc
-UCFLAGS := -static -O2 -Wall -Wno-format-truncation
+UCFLAGS := -static -O2 -march=x86-64 -mtune=generic -Wall -Wno-format-truncation
 UPROGS  := tkinit tksh tkbox tkfetch tktest hello gfxdemo
 
 all: iso
@@ -66,7 +66,7 @@ $(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLA
 	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/tksh\n' > $(OUT)/stage/etc/tkinit.conf; \
 	else \
 	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/sh\n' > $(OUT)/stage/etc/tkinit.conf; \
-	  echo 'PRETTY_NAME="TinyKuznixOS 0.1.0 (Alpine userland)"' >> $(OUT)/stage/etc/os-release; \
+	  echo 'PRETTY_NAME="TinyKuznixOS 0.1.1 (Alpine userland)"' >> $(OUT)/stage/etc/os-release; \
 	fi
 	python3 tools/mkinitrd.py $(OUT)/stage $@
 
