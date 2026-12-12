@@ -6,7 +6,7 @@ PREFIX=${1:-$PWD/build/musl}
 VER=${MUSL_VERSION:-v1.2.5}
 if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   SRC=$(mktemp -d)
-  git clone -q --depth 1 --branch "$VER" https://github.com/bminor/musl "$SRC/musl"
+  git clone -q --depth 1 --branch "$VER" https://git.musl-libc.org/git/musl "$SRC/musl"
   (cd "$SRC/musl" &&
    CC=gcc CFLAGS="-O2 -march=x86-64 -mtune=generic" ./configure --prefix="$PREFIX" --disable-shared >/dev/null &&
    make -j"$(nproc)" >/dev/null && make install >/dev/null)
