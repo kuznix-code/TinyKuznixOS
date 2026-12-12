@@ -4,6 +4,7 @@ Done: UEFI boot, framebuffer console/desktop, full Linux syscall surface (docs/S
 tkinit boot progress, tkfetch, PS/2 + xHCI USB input, 4 ISO variants in CI, TCP/IP networking (virtio-net, e1000).
 0.1.2: disk drivers (virtio-blk, AHCI, NVMe), `tkinstall` (GPT + FAT32 ESP, UEFI + BIOS/GRUB, optional Alpine packages), `tkupdate`,
 desktop code removed from server builds, smaller ISOs.
+0.1.3: boot fix for real hardware - user SS had RPL 0 after SYSRET, so the first IRETQ to init raised #GP and init restarted in a loop.
 
 Next:
 - USB mass storage and IDE/ATA disks; a persistent root/data filesystem (ext4/FAT) - the root is RAM-only today.

@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION_STR "0.1.2"
+#define VERSION_STR "0.1.3"
 #define LIVE_PAYLOAD "/usr/share/tkinstall/payload.tar"
 #define LIVE_DIR_PREFIX "usr/share/tkinstall"
 #define ESP_NAME "TinyKuznixOS ESP"

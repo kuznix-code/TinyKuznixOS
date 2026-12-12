@@ -212,6 +212,7 @@ static void dump_regs(struct exc_regs *r, u64 cr2) {
 }
 
 void tk_exc(struct exc_regs *r) {
+    if ((r->cs & 3) == 3) { r->cs |= 3; r->ss |= 3; } /* never IRETQ to ring 3 with an RPL-0 SS (fixes #GP loop in init) */
     if (r->vec == 0x40) {
         lapic_eoi();
         tk_ticks++;
@@ -317,7 +318,9 @@ void cpu_init(void) {
 
     /* SYSCALL/SYSRET: kernel runs with IF=0 (SFMASK clears IF, DF, TF, AC) */
     wrmsr(0xC0000080, rdmsr(0xC0000080) | 1);
-    wrmsr(0xC0000081, (0x18ULL << 48) | (0x08ULL << 32));
+    /* STAR[63:48] carries RPL 3 (0x1B): SYSRET gives SS=0x23, CS=0x2B. Some CPUs do not force the RPL bits, and an SS of
+     * 0x20 in user mode makes the IRETQ after the first timer interrupt fault with #GP(0x20). */
+    wrmsr(0xC0000081, (0x1BULL << 48) | (0x08ULL << 32));
     wrmsr(0xC0000082, (u64)tk_syscall_entry);
     wrmsr(0xC0000084, 0x200 | 0x400 | 0x100 | 0x40000);
 }
