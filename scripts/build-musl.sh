@@ -6,7 +6,12 @@ PREFIX=${1:-$PWD/build/musl}
 VER=${MUSL_VERSION:-v1.2.5}
 if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   SRC=$(mktemp -d)
-  git clone -q --depth 1 --branch "$VER" https://git.musl-libc.org/git/musl "$SRC/musl"
+  for i in 1 2 3 4; do
+    rm -rf "$SRC/musl"
+    git clone -q --depth 1 --branch "$VER" https://git.musl-libc.org/git/musl "$SRC/musl" && break
+    [ $i = 4 ] && { echo "could not fetch musl" >&2; exit 1; }
+    sleep 10
+  done
   (cd "$SRC/musl" &&
    CC=gcc CFLAGS="-O2 -march=x86-64 -mtune=generic" ./configure --prefix="$PREFIX" --disable-shared >/dev/null &&
    make -j"$(nproc)" >/dev/null && make install >/dev/null)
