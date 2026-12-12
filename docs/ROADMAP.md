@@ -1,10 +1,13 @@
-# Roadmap (version stays 0.1.1 while the feature set below lands)
+# Roadmap
 
 Done: UEFI boot, framebuffer console/desktop, full Linux syscall surface (docs/SYSCALLS.md), fork/exec/threads/signals, musl userland,
 tkinit boot progress, tkfetch, PS/2 + xHCI USB input, 4 ISO variants in CI, TCP/IP networking (virtio-net, e1000).
+0.1.2: disk drivers (virtio-blk, AHCI, NVMe), `tkinstall` (GPT + FAT32 ESP, UEFI + BIOS/GRUB, optional Alpine packages), `tkupdate`,
+desktop code removed from server builds, smaller ISOs.
 
 Next:
-- Block devices (AHCI/NVMe/USB mass storage) and a real persistent filesystem (ext4/FAT) - rootfs is RAM-only today.
+- USB mass storage and IDE/ATA disks; a persistent root/data filesystem (ext4/FAT) - the root is RAM-only today.
+- TLS (so `tkupdate` can use https:// release URLs), more Alpine packages beyond nano and fastfetch.
 - Networking: IPv6, TLS, more NIC drivers (rtl8139/8169, USB ethernet, Wi-Fi), modern virtio, IP fragmentation, AF_UNIX named sockets.
 - USB hubs, EHCI fallback, I2C-HID touchpads (needs ACPI), keyboard layouts.
 - SMP, copy-on-write fork, swap-less memory pressure handling.

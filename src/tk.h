@@ -12,7 +12,12 @@ typedef long long s64;
 #define NULL ((void *)0)
 
 #define TK_NAME "TinyKuznixOS"
-#define TK_VERSION "0.1.1"
+#define TK_VERSION "0.1.2"
+
+/* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
+#ifndef TK_DESKTOP
+#define TK_DESKTOP 1
+#endif
 
 /* ---- errno (Linux values) ---- */
 #define EPERM 1
@@ -287,19 +292,28 @@ void ptr_abs_event(int x, int y, int maxx, int maxy, int buttons); /* absolute p
 void poll_devices(void);
 
 /* ---- gfx.c / gui ---- */
-void gfx_blit(int x, int y, int w, int h, const u32 *src);
 void gfx_info(u32 *w, u32 *h);
 void gui_init(struct bootinfo *bi, int gui);
-int gui_pending(void);
-void gui_start(void); /* desktop mode: leave the boot console and bring up the desktop (once init reached its target) */
 void term_write(const char *s, int n);
 void term_write_nl(const char *s, int n); /* LF -> CR LF */
 void gui_idle(void);
+void term_size(int *cols, int *rows);
+#if TK_DESKTOP
+void gfx_blit(int x, int y, int w, int h, const u32 *src);
+int gui_pending(void);
+void gui_start(void); /* desktop mode: leave the boot console and bring up the desktop (once init reached its target) */
 void gui_refresh(void);
 void gui_mouse(int dx, int dy, int buttons);
 void gui_mouse_abs(int x, int y, int buttons);
-void term_size(int *cols, int *rows);
 int gui_enabled(void);
+#else
+static inline int gui_pending(void) { return 0; }
+static inline void gui_start(void) {}
+static inline void gui_refresh(void) {}
+static inline void gui_mouse(int dx, int dy, int buttons) { (void)dx; (void)dy; (void)buttons; }
+static inline void gui_mouse_abs(int x, int y, int buttons) { (void)x; (void)y; (void)buttons; }
+static inline int gui_enabled(void) { return 0; }
+#endif
 int tty_getc_nb(void);
 
 /* ---- vfs ---- */
@@ -331,7 +345,7 @@ int tty_getc_nb(void);
 #define AT_SYMLINK_FOLLOW 0x400
 #define AT_EMPTY_PATH 0x1000
 
-enum { IK_RAM, IK_DEVNULL, IK_DEVZERO, IK_DEVFULL, IK_DEVRANDOM, IK_DEVTTY, IK_FIFO, IK_PROC, IK_PROCDIR, IK_SYSDIR };
+enum { IK_RAM, IK_DEVNULL, IK_DEVZERO, IK_DEVFULL, IK_DEVRANDOM, IK_DEVTTY, IK_FIFO, IK_PROC, IK_PROCDIR, IK_SYSDIR, IK_BLK };
 #define INO_TRANSIENT 1
 struct dent {
     struct dent *next;
@@ -408,7 +422,18 @@ s64 ino_write(struct inode *i, u64 off, const void *buf, u64 n);
 int ino_truncate(struct inode *i, u64 size);
 int vfs_path_of(struct inode *i, char *buf, int max);
 void vfs_stat(struct inode *i, u64 *st);
-void vfs_mkdev(const char *path, u32 mode, int kind, u32 rdev);
+struct inode *vfs_mkdev(const char *path, u32 mode, int kind, u32 rdev);
+
+/* ---- block devices (drivers/blk.c) ---- */
+int pci_map_bar_low(int b, int d, int f, int bar, u64 size, u64 fallback, u64 *base_out);
+void blk_init(void);
+int blk_count(void);
+int blk_info(int i, char *name, u64 *bytes, u32 *ssz, int *ro);
+s64 blk_rw(struct inode *ino, u64 pos, void *buf, u64 n, int wr);
+u64 blk_size_of(struct inode *ino);
+u32 blk_ssz_of(struct inode *ino);
+int blk_flush(struct inode *ino);
+void blk_flush_all(void);
 int vfs_readdir(struct inode *dir, u64 idx, char *name, u64 *ino, int *type);
 int procfs_lookup(struct inode *dir, const char *name, struct inode **out);
 int procfs_gen(struct inode *i, char **buf, u64 *len);

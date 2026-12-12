@@ -36,7 +36,9 @@ def main():
     ap.add_argument('--tablet', action='store_true', help='attach usb-tablet (absolute pointer)')
     ap.add_argument('--bios', action='store_true', help='boot with legacy BIOS (SeaBIOS + GRUB) instead of UEFI/OVMF')
     ap.add_argument('--usbdisk', action='store_true', help='with --bios: boot the ISO as a hard disk (hybrid MBR, like a USB stick)')
+    ap.add_argument('--hdd', action='store_true', help='treat the image as a hard disk (UEFI or --bios), e.g. an installed system')
     ap.add_argument('--keep-log', default='')
+    ap.add_argument('--qemu-args', default='', help='extra QEMU arguments (shell-quoted), e.g. extra disks')
     a = ap.parse_args()
 
     code = os.environ.get('OVMF_CODE', '/usr/share/OVMF/OVMF_CODE_4M.fd')
@@ -51,12 +53,14 @@ def main():
            '-serial', 'file:' + ser, '-monitor', 'unix:%s,server,nowait' % mon,
            ]
     if not a.bios: cmd += ['-drive', 'if=pflash,format=raw,readonly=on,file=' + code, '-drive', 'if=pflash,format=raw,file=' + vars_]
-    cmd += ['-drive', 'file=%s,format=raw,if=ide,media=disk' % a.iso] if (a.bios and a.usbdisk) else ['-cdrom', a.iso, '-boot', 'd']
+    cmd += ['-drive', 'file=%s,format=raw,if=ide,media=disk' % a.iso] if ((a.bios and a.usbdisk) or a.hdd) else ['-cdrom', a.iso, '-boot', 'd']
     if a.nic is None and os.environ.get('NIC_EXTRA'): a.nic = 'e1000'
     if a.nic == 'none': cmd += ['-nic', 'none']
     elif a.nic: cmd += ['-nic', 'user,model=' + a.nic + os.environ.get('NIC_EXTRA', '')]
     if a.usb: cmd += ['-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-mouse']
     if a.tablet: cmd += ['-device', 'qemu-xhci', '-device', 'usb-tablet']
+    import shlex
+    cmd += shlex.split(a.qemu_args)
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     start = time.time()
 

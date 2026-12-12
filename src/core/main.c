@@ -53,7 +53,12 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
             if ((c == bi->cmdline || c[-1] == ' ') && !strncmp(c, "strace=1", 8)) g_strace = 1;
         }
     }
+#if TK_DESKTOP
     int gui = !strcmp(conf_mode, "desktop");
+#else
+    int gui = 0; /* server kernel: no desktop code is built in, whatever the config or command line says */
+    strncpy0(conf_mode, "server", sizeof conf_mode);
+#endif
     gui_init(bi, gui);
     sys_init(bi);
     sched_init();
@@ -72,6 +77,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     pci_init();
     usb_init();
     net_init();
+    blk_init();
     if (timer_init(bi->tsc_per_ms)) boot_ok("Timer: LAPIC periodic tick at %d Hz, preemptive scheduling", HZ);
     else boot_warn("no LAPIC timer: cooperative scheduling only");
 

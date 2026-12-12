@@ -1,4 +1,4 @@
-# TinyKuznixOS 0.1.1
+# TinyKuznixOS 0.1.2
 
 A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in C that implements the **Linux syscall ABI**, so unmodified
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
@@ -22,7 +22,9 @@ Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/s
 * Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The root RAM disk is limited to 128 MiB on every system (`df` shows 128M).
 * Terminal: `TERM=linux`; ~45 common terminfo entries are installed in `/usr/share/terminfo` and `clear` wipes the whole screen. In desktop mode the machine first shows the same text boot log as server mode and the desktop opens after the multi-user target.
 
-* **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell.
+* **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell. Server builds are compiled
+  with `TK_DESKTOP=0`: the window/bar/mouse-cursor code, pointer input handling and `gfxdemo` are not in the kernel or the image at all
+  (the server ISO is about 4 MB, including the installer).
 * **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window and mouse cursor.
 * **built-in rootfs**: static musl programs: `tkinit` (init), `tksh` (shell), `tkbox` (ls cat cp mv rm mkdir ps free mount ...),
   `tkfetch`, `tktest` (kernel self-test), `hello`, `gfxdemo`.
@@ -30,8 +32,42 @@ Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/s
   `/sbin/init` and busybox are left untouched) and busybox `ash` as the console shell.
   The Alpine variants are built and smoke-tested in CI only; they have not been run on real hardware.
 
+## Installing to a disk, and updating
+
+Boot the ISO and run **`tkinstall`**. It lists the disks it can write to (virtio-blk, AHCI/SATA and NVMe), asks you to confirm by typing the
+disk name, and then creates a GPT with a 1 MiB BIOS-boot partition and a FAT32 EFI system partition (`TinyKuznixOS ESP`) holding the kernel
+(`EFI/BOOT/BOOTX64.EFI` for UEFI; `tkkernel.bin` + GRUB for legacy BIOS) and `initrd.tar`. The installed disk boots on both UEFI and BIOS machines.
+The root file system is still the RAM-backed initrd, exactly like the live image; installing makes that image persistent and updatable.
+
+```
+tkinstall                                  interactive
+tkinstall --disk vda --packs nano,fastfetch --yes
+tkinstall --payload FILE                   install from a downloaded update bundle instead of the running image
+```
+
+**Optional Alpine packages.** Images built with `make PACKS="nano fastfetch"` (CI does this for the two Alpine-rootfs ISOs) carry those
+packages (and whatever dependencies the base rootfs lacks, resolved from Alpine's APKINDEX and checksum-verified by `tools/mkpacks.py`) and the
+installer offers them; chosen packages are merged into the installed initrd. `nano` and `fastfetch` are the packages verified to work;
+others are not offered because they are not known to work yet.
+
+**`tkupdate`** replaces kernel + initrd on an installed disk and re-applies the packages that were chosen at install time:
+
+```
+tkupdate --check --url http://HOST/DIR     is a newer version available?
+tkupdate --url http://HOST/DIR             download, verify (sha256), install
+tkupdate --file tinykuznixos-...update.tar install a bundle you copied over yourself
+```
+
+`make update` (CI: every variant) produces `tinykuznixos-<variant>-amd64.update.tar` and `<variant>.latest` (version, bundle name, sha256).
+Put both on any plain-HTTP server and point `tkupdate` at it (or set `url=http://...` in `/etc/tkupdate.conf`).
+**HTTPS is not supported yet** (the in-kernel stack has no TLS), so GitHub release URLs cannot be used directly.
+Limitations: the installer targets whole disks (no dual boot / partitioning choices), USB mass-storage and IDE/ATA disks are not supported yet,
+and the installed system's root is RAM-only: files you create are lost at reboot (only kernel/initrd/package updates persist).
+
 ## What's inside
 
+* **Disks**: polled drivers for virtio-blk (legacy/transitional), AHCI (SATA) and NVMe; `/dev/vda`, `/dev/sda`, `/dev/nvme0n1`, read-only
+  `/dev/initrd`, `/proc/partitions`, `BLKGETSIZE64`-style ioctls, `fsync` flushes the drive cache.
 * **Kernel**: per-process address spaces with demand paging, preemptive scheduler (250 Hz), fork/vfork/clone (threads), execve
   (ELF static/PIE/dynamic, `#!`), signals with `rt_sigframe`, pipes, sockets (AF_UNIX socketpair), epoll/poll/select, futex, eventfd,
   an in-memory VFS with `/dev` and `/proc`, a tty line discipline with termios. All Linux syscalls are covered or answered with a
@@ -52,9 +88,10 @@ Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/s
   Drivers: **virtio-net** (legacy/transitional, QEMU default for `-nic user,model=virtio-net-pci`) and **Intel e1000/e1000e**
   (QEMU's default NIC, VirtualBox, VMware). `tkbox` ships `ifconfig ping nslookup wget nc`. QEMU: `qemu-system-x86_64 ... -nic user`.
   Limitations: IPv4 only, no IP fragmentation, no TLS in `wget`, no Wi-Fi, no real-hardware NIC drivers beyond e1000-class, modern-only (non-transitional) virtio.
-* **Kernel identity**: `uname` reports `TinyKuznixOS 0.1.1` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
+* **Kernel identity**: `uname` reports `TinyKuznixOS 0.1.2` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
 
 Boot config `/etc/tk.conf`: `mode=server|desktop`, `init=/sbin/tkinit`, `strace=1`.
+Build knobs: `MODE=server|desktop`, `ROOTFS=dir` (Alpine), `PACKS="nano fastfetch"` (optional packages for the installer), `make update`.
 Layout: `src/arch/x86_64`, `src/core` (mm, scheduler, syscalls), `src/fs` (vfs, tar, elf, proc), `src/drivers` (tty, input, pci, usb),
 `src/gui`, `userland/`, `rootfs-overlay/`, `scripts/`, `tools/` (`qemu-test.py` headless boot tests: `--usb`, `--tablet`, `--type CMD`).
 

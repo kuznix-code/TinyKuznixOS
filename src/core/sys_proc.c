@@ -777,6 +777,7 @@ s64 proc_syscall(int nr, struct regs *r, int *ok) {
     }
     case 169: { /* reboot */
         u64 cmd = A2 & 0xffffffff;
+        blk_flush_all();
         if (cmd == 0x4321FEDC || cmd == 0xCDEF0123) tk_poweroff(0);
         if (cmd == 0x01234567) tk_poweroff(1);
         return 0;

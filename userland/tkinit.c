@@ -218,7 +218,7 @@ int main(int argc, char **argv) {
         char *os = rd("/etc/os-release");
         char pn[96] = "TinyKuznixOS";
         if (os) { char *p = strstr(os, "PRETTY_NAME=\""); if (p) { p += 13; char *q = strchr(p, '"'); if (q) { *q = 0; snprintf(pn, sizeof pn, "%s", p); } } }
-        printf("\n" C "tkinit" N " 0.1.1 starting " G "%s" N "\n\n", pn);
+        printf("\n" C "tkinit" N " 0.1.2 starting " G "%s" N "\n\n", pn);
     }
     /* ---- sysinit ---- */
     struct stat st;

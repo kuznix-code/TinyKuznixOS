@@ -24,10 +24,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mode: server,  rootfs: builtin }
-          - { mode: server,  rootfs: alpine }
-          - { mode: desktop, rootfs: builtin }
-          - { mode: desktop, rootfs: alpine }
+          # `packs` = optional Alpine packages the installer offers (only the Alpine-rootfs images carry any; the built-in
+          # rootfs images stay as small as possible). Packages known to work: nano, fastfetch.
+          - { mode: server,  rootfs: builtin, packs: "" }
+          - { mode: server,  rootfs: alpine,  packs: "nano fastfetch" }
+          - { mode: desktop, rootfs: builtin, packs: "" }
+          - { mode: desktop, rootfs: alpine,  packs: "nano fastfetch" }
     env:
       ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
     steps:
@@ -50,7 +52,7 @@ jobs:
       - name: Build
         run: |
           if [ "${{ matrix.rootfs }}" = alpine ]; then ROOTFS=build/rootfs-amd64; fi
-          make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS
+          make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS PACKS="${{ matrix.packs }}" iso update
           # guard against #UD on baseline CPUs: our own userland must not contain AVX/BMI instructions
           for f in build/amd64/root/bin/*; do
             if objdump -d "$f" | grep -qE '\s(v[a-z0-9]+|andn|bextr|blsi|blsr|tzcnt|lzcnt|shlx|sarx|shrx|rorx|mulx|pdep|pext)\s'; then
@@ -58,10 +60,15 @@ jobs:
             fi
           done
           mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
+          # tkupdate bundle (+ its <variant>.latest manifest): publish both on any plain-HTTP server, then `tkupdate --url http://...`
+          ls -l build/amd64/*.iso build/amd64/*.update.tar build/amd64/*.latest
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso
-          path: build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
+          path: |
+            build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
+            build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.update.tar
+            build/amd64/${{ matrix.mode }}-${{ matrix.rootfs }}.latest
 
   publish-release:
     name: Publish ISO assets

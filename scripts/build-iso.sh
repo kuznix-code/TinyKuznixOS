@@ -7,10 +7,11 @@ EFI=$1; INITRD=$2; ISO=$3; KERNEL=$4
 GRUBLIB=${GRUBLIB:-/usr/lib/grub/i386-pc}
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
-need=$(( ($(stat -c %s "$EFI") + $(stat -c %s "$INITRD")) / 1048576 + 4 ))
-[ $need -lt 6 ] && need=6
-truncate -s ${need}M "$W/efiboot.img"
-mkfs.fat -n TKESP "$W/efiboot.img" >/dev/null
+# size the ESP to what it holds (kernel + initrd + FAT overhead + 1 MiB slack), in KiB; FAT16 needs >= ~4 MiB, FAT12 is fine below
+need=$(( ($(stat -c %s "$EFI") + $(stat -c %s "$INITRD")) / 1024 + 1024 ))
+need=$(( (need + 63) / 64 * 64 ))
+truncate -s ${need}K "$W/efiboot.img"
+mkfs.fat -F 12 -n TKESP "$W/efiboot.img" >/dev/null
 mmd -i "$W/efiboot.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/efiboot.img" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$W/efiboot.img" "$INITRD" ::/initrd.tar
@@ -29,7 +30,7 @@ set default=0
 set gfxmode=1280x800x32,1024x768x32,auto
 set gfxpayload=keep
 insmod all_video
-menuentry "TinyKuznixOS 0.1.1" {
+menuentry "TinyKuznixOS 0.1.2" {
     multiboot2 /boot/tkkernel.bin
     module2 /boot/initrd.tar initrd
     boot
@@ -43,7 +44,6 @@ else
 fi
 
 xorriso -as mkisofs -iso-level 3 -R -J -V TINYKUZNIXOS \
-  $BIOSOPT -e efiboot.img -no-emul-boot \
-  -append_partition 2 0xef "$W/efiboot.img" -appended_part_as_gpt \
+  $BIOSOPT -e efiboot.img -no-emul-boot -isohybrid-gpt-basdat \
   -o "$ISO" "$W/iso" 2>"$W/xorriso.log" >/dev/null || { cat "$W/xorriso.log" >&2; exit 1; }
 echo "built $ISO ($(stat -c %s "$ISO") bytes)"
