@@ -29,7 +29,7 @@ set default=0
 set gfxmode=1280x800x32,1024x768x32,auto
 set gfxpayload=keep
 insmod all_video
-menuentry "TinyKuznixOS 0.1.0" {
+menuentry "TinyKuznixOS 0.1.1" {
     multiboot2 /boot/tkkernel.bin
     module2 /boot/initrd.tar initrd
     boot

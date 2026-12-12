@@ -12,7 +12,7 @@ typedef long long s64;
 #define NULL ((void *)0)
 
 #define TK_NAME "TinyKuznixOS"
-#define TK_VERSION "0.1.0"
+#define TK_VERSION "0.1.1"
 
 /* ---- errno (Linux values) ---- */
 #define EPERM 1
