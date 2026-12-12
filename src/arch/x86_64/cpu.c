@@ -240,6 +240,10 @@ void tk_exc(struct exc_regs *r) {
     if (user) {
         klog("\n[pid %d %s] %s at rip=%llx addr=%llx err=%llx\n", current->tid, current->comm, exc_name[r->vec], r->rip,
              cr2, r->err);
+        dump_regs(r, cr2);
+        klog("fsbase=%llx ss=%llx code:", rdmsr(0xC0000100), r->ss);
+        { u8 ib[12]; if (!copy_from_user(ib, r->rip, sizeof ib)) for (int i = 0; i < 12; i++) klog(" %x", ib[i]); }
+        klog("\n");
         sig_from_exc(r, exc_signal(r->vec));
         return;
     }
@@ -294,7 +298,11 @@ void cpu_init(void) {
                      "lretq\n"
                      "1:\n\t"
                      "movw $0x10, %%ax\n\t"
-                     "movw %%ax, %%ds\n\tmovw %%ax, %%es\n\tmovw %%ax, %%ss\n\t"
+                     "movw %%ax, %%ss\n\t"
+                     /* DS/ES/FS/GS stay null (like Linux): a DPL-0 selector left in them makes IRETQ/SYSRET to ring 3
+                      * reload them, and CPUs differ in whether that also clobbers the FS base used for TLS */
+                     "xorl %%eax, %%eax\n\t"
+                     "movw %%ax, %%ds\n\tmovw %%ax, %%es\n\t"
                      "movw %%ax, %%fs\n\tmovw %%ax, %%gs\n\t"
                      "movw $0x30, %%ax\n\tltr %%ax\n"
                      ::"m"(g)
