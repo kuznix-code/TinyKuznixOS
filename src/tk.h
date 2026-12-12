@@ -12,7 +12,7 @@ typedef long long s64;
 #define NULL ((void *)0)
 
 #define TK_NAME "TinyKuznixOS"
-#define TK_VERSION "0.1.2"
+#define TK_VERSION "0.1.3"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
