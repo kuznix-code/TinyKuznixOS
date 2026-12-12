@@ -36,6 +36,9 @@ jobs:
         run: |
           echo 'APT::Architecture-Variants "amd64";' | sudo tee /etc/apt/apt.conf.d/99baseline-variants
           sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
+      - name: Build baseline musl
+        # the runner's musl-tools can be an x86-64-v3 build (AVX/BMI); build our own for the baseline CPU
+        run: echo "UCC=$(scripts/build-musl.sh)" >> "$GITHUB_ENV"
       - name: Fetch Alpine ${{ env.ALPINE_VERSION }} minirootfs
         if: matrix.rootfs == 'alpine'
         run: scripts/fetch-rootfs.sh amd64
