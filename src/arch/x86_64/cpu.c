@@ -121,10 +121,22 @@ void tk_iret_user(struct exc_regs *r) {
     memcpy(&buf, r, sizeof buf);
     tk_iret_asm(&buf);
 }
-void fx_save(void *a) { __asm__ volatile("fxsave (%0)" ::"r"(a) : "memory"); }
-void fx_restore(const void *a) { __asm__ volatile("fxrstor (%0)" ::"r"(a) : "memory"); }
+/* FPU/SSE/AVX state.  With XSAVE (CPUID.1:ECX[26]) the kernel turns on CR4.OSXSAVE and XCR0 so AVX code works (libc builds
+ * for x86-64-v3 contain it and fault with #UD otherwise); tasks then save/restore the whole XSAVE area. */
+static int tk_xsave;
+static u32 tk_xmask;
+void fxs_save(void *a) { __asm__ volatile("fxsave (%0)" ::"r"(a) : "memory"); }
+void fxs_restore(const void *a) { __asm__ volatile("fxrstor (%0)" ::"r"(a) : "memory"); }
+void fx_save(void *a) {
+    if (tk_xsave) __asm__ volatile("xsave (%0)" ::"r"(a), "a"(tk_xmask), "d"(0u) : "memory");
+    else fxs_save(a);
+}
+void fx_restore(const void *a) {
+    if (tk_xsave) __asm__ volatile("xrstor (%0)" ::"r"(a), "a"(tk_xmask), "d"(0u) : "memory");
+    else fxs_restore(a);
+}
 void fx_init(void *a) {
-    memset(a, 0, 512);
+    memset(a, 0, TK_FXSZ);
     *(u16 *)a = 0x037F;
     *(u32 *)((u8 *)a + 24) = 0x1F80;
 }
@@ -322,6 +334,27 @@ void cpu_init(void) {
     __asm__ volatile("mov %%cr4,%0" : "=r"(cr4));
     cr4 |= (1ULL << 9) | (1ULL << 10);
     __asm__ volatile("mov %0,%%cr4" ::"r"(cr4));
+    {
+        u32 a, b, c, d;
+        cpuid(1, &a, &b, &c, &d);
+        if (c & (1u << 26)) { /* XSAVE */
+            cpuid(0xD, &a, &b, &c, &d);
+            u32 m = a & 7; /* x87, SSE, AVX */
+            if ((m & 3) == 3) {
+                for (int tries = 0; tries < 2; tries++) {
+                    __asm__ volatile("mov %%cr4,%0" : "=r"(cr4));
+                    cr4 |= 1ULL << 18; /* OSXSAVE */
+                    __asm__ volatile("mov %0,%%cr4" ::"r"(cr4));
+                    __asm__ volatile(".byte 0x0f,0x01,0xd1" ::"c"(0), "a"(m), "d"(0) : "memory"); /* xsetbv */
+                    cpuid(0xD, &a, &b, &c, &d);
+                    if (b <= TK_FXSZ) break;
+                    m &= 3; /* area too big for the task struct: SSE only */
+                }
+                tk_xmask = m;
+                tk_xsave = 1;
+            }
+        }
+    }
     __asm__ volatile("fninit");
 
     /* SYSCALL/SYSRET: kernel runs with IF=0 (SFMASK clears IF, DF, TF, AC) */

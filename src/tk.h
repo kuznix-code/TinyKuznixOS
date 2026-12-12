@@ -253,6 +253,7 @@ s64 strncpy_from_user(char *dst, u64 usrc, u64 max); /* returns length or -EFAUL
 struct regs { /* user register frame built by syscall entry (lowest address first) */
     u64 r15, r14, r13, r12, rbx, rbp, r9, r8, r10, rdx, rsi, rdi, rax, rcx /*rip*/, r11 /*rflags*/, rsp;
 };
+#define TK_FXSZ 1024
 struct exc_regs {
     u64 r15, r14, r13, r12, r11, r10, r9, r8, rdi, rsi, rbp, rbx, rdx, rcx, rax;
     u64 vec, err, rip, cs, rflags, rsp, ss;
@@ -266,6 +267,8 @@ void tk_ret_user_entry(void);
 void tss_set_rsp0(u64 top);
 void tk_halt(void);
 void fx_save(void *area);
+void fxs_save(void *area);    /* legacy 512-byte FXSAVE image (signal frames) */
+void fxs_restore(const void *area);
 void fx_restore(const void *area);
 void fx_init(void *area);
 int timer_init(u64 tsc_per_ms); /* LAPIC periodic tick; 0 on failure */
@@ -549,7 +552,7 @@ struct task {
     struct task *vfork_parent;
     int vfork_wait;
     u64 rlim_nofile;
-    u8 fx[512] __attribute__((aligned(16)));
+    u8 fx[TK_FXSZ] __attribute__((aligned(64))); /* XSAVE area (x87+SSE+AVX), or FXSAVE format without XSAVE */
 };
 #define TF_AUTOREAP 1
 #define TF_EXITING 2

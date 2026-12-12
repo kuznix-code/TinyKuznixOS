@@ -62,6 +62,9 @@ $(OUT)/tkkernel.bin: $(OUT)/tkbios.exe tools/pe2mb2.py
 $(OUT)/root/bin/%: userland/%.c
 	@mkdir -p $(dir $@)
 	$(UCC) $(UCFLAGS) -o $@ $<
+	@if [ -z "$(ALLOW_AVX)" ] && objdump -d $@ | grep -qE '\s(v[a-z0-9]+|andn|bextr|blsi|blsr|tzcnt|lzcnt|shlx|sarx|shrx|rorx|mulx|pdep|pext)\s'; then \
+	  echo "error: $@ contains AVX/BMI instructions: this musl is built for x86-64-v3 (e.g. CachyOS) and would #UD on baseline CPUs/QEMU."; \
+	  echo "       build with:  make UCC=\$$(scripts/build-musl.sh) ...   (or ALLOW_AVX=1 to ignore)"; rm -f $@; exit 1; fi
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
 # GRUB images for BIOS installs to a hard disk (used by tkinstall)

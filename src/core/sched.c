@@ -153,7 +153,7 @@ static void kill_self_by_signal(int sig) {
 static int setup_frame(struct exc_regs *er, int sig, struct ksigaction *a) {
     struct task *t = current;
     u8 fx[512] __attribute__((aligned(16)));
-    fx_save(fx);
+    fxs_save(fx);
     u64 sp = er->rsp - 128;
     if ((a->flags & SA_ONSTACK) && t->altstack_size && !(t->altstack_flags & 2) &&
         !(er->rsp >= t->altstack_sp && er->rsp < t->altstack_sp + t->altstack_size))
@@ -265,7 +265,7 @@ s64 sys_rt_sigreturn(struct regs *r) {
     t->sigblocked = f.uc.uc_sigmask & ~UNBLOCKABLE;
     if (f.uc.fpstate) {
         u8 fx[512] __attribute__((aligned(16)));
-        if (!copy_from_user(fx, f.uc.fpstate, 512)) fx_restore(fx);
+        if (!copy_from_user(fx, f.uc.fpstate, 512)) fxs_restore(fx);
     }
     tk_iret_user(&er);
     __builtin_unreachable();
