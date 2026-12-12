@@ -3,12 +3,12 @@
 
 enum { PK_PIDDIR = 1, PK_CMDLINE, PK_COMM, PK_STAT, PK_STATUS, PK_EXE, PK_CWD, PK_MAPS, PK_ENVIRON, PK_SELF,
        PK_MEMINFO = 20, PK_UPTIME, PK_VERSION, PK_CPUINFO, PK_TSTAT, PK_LOADAVG, PK_MOUNTS, PK_FILESYSTEMS, PK_TCMDLINE,
-       PK_DEVICES, PK_TSELF_STAT };
+       PK_DEVICES, PK_TSELF_STAT, PK_PARTITIONS };
 
 static const struct { const char *name; int pk; } top_names[] = {
     {"self", PK_SELF}, {"meminfo", PK_MEMINFO}, {"uptime", PK_UPTIME}, {"version", PK_VERSION},
     {"cpuinfo", PK_CPUINFO}, {"stat", PK_TSTAT}, {"loadavg", PK_LOADAVG}, {"mounts", PK_MOUNTS},
-    {"filesystems", PK_FILESYSTEMS}, {"cmdline", PK_TCMDLINE}, {"devices", PK_DEVICES}, {NULL, 0}};
+    {"filesystems", PK_FILESYSTEMS}, {"cmdline", PK_TCMDLINE}, {"devices", PK_DEVICES}, {"partitions", PK_PARTITIONS}, {NULL, 0}};
 static const struct { const char *name; int pk; } pid_names[] = {
     {"cmdline", PK_CMDLINE}, {"comm", PK_COMM}, {"stat", PK_STAT}, {"status", PK_STATUS}, {"exe", PK_EXE},
     {"cwd", PK_CWD}, {"maps", PK_MAPS}, {"environ", PK_ENVIRON}, {NULL, 0}};
@@ -172,6 +172,15 @@ int procfs_gen(struct inode *i, char **out, u64 *outlen) {
     case PK_MOUNTS: P("rootfs / rootfs rw 0 0\nproc /proc proc rw 0 0\ndevtmpfs /dev devtmpfs rw 0 0\n"); break;
     case PK_FILESYSTEMS: P("nodev\trootfs\nnodev\tproc\nnodev\tdevtmpfs\n"); break;
     case PK_TCMDLINE: P("BOOT_IMAGE=/EFI/BOOT/BOOTX64.EFI " TK_NAME "\n"); break;
+    case PK_PARTITIONS: {
+        P("major minor  #blocks  name\n\n");
+        for (int k = 0; k < blk_count(); k++) {
+            char nm[16]; u64 bytes; u32 ssz; int ro;
+            if (blk_info(k, nm, &bytes, &ssz, &ro)) continue;
+            P("%4d %5d %9llu %s\n", 8, k, bytes / 1024, nm);
+        }
+        break;
+    }
     case PK_DEVICES: P("Character devices:\n  1 mem\n  4 tty\n  5 /dev/tty\n"); break;
     case PK_CMDLINE:
         if (t && t->cmdlen) {

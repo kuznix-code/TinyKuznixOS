@@ -354,18 +354,20 @@ s64 vfs_readlink(struct inode *i, char *buf, u64 n) {
     return (s64)l;
 }
 
-void vfs_mkdev(const char *path, u32 mode, int kind, u32 rdev) {
-    struct inode *d;
+struct inode *vfs_mkdev(const char *path, u32 mode, int kind, u32 rdev) {
+    struct inode *d, *ret = NULL;
     char name[256];
-    if (vfs_lookup_parent(root, path, &d, name)) return;
+    if (vfs_lookup_parent(root, path, &d, name)) return NULL;
     struct inode *n = vfs_new_inode(mode);
     if (n) {
+        ret = n;
         n->kind = kind;
         n->rdev = rdev;
         vfs_link_child(d, name, n);
         iput(n);
     }
     iput(d);
+    return ret; /* still owned by its directory entry */
 }
 
 /* ---------- boot-time population from the initrd ---------- */

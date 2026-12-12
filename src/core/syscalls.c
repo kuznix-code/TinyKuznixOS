@@ -29,10 +29,14 @@ s64 tk_syscall_dispatch(struct regs *r) {
         gfx_info(&wh[0], &wh[1]);
         return copy_to_user(r->rdi, wh, 8);
     }
-    case 1001: /* fb_blit(x, y, w, h, pixels) */
+    case 1001: /* fb_blit(x, y, w, h, pixels) - desktop builds only */
+#if TK_DESKTOP
         if (!uaccess_ok(r->r8, r->rdx * r->r10 * 4, 0)) return -EFAULT;
         gfx_blit((int)r->rdi, (int)r->rsi, (int)r->rdx, (int)r->r10, (const u32 *)r->r8);
         return 0;
+#else
+        return -ENOSYS;
+#endif
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);
     case 1003: gui_idle(); return 0;

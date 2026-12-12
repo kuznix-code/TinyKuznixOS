@@ -547,6 +547,17 @@ static s64 do_ioctl(int fd, u64 req, u64 arg) {
     if (req == 0x5451) { current->files->cloexec[fd] = 1; return 0; }
     if (req == 0x5450) { current->files->cloexec[fd] = 0; return 0; }
     if (f->type == FT_TTY) return tty_ioctl(req, arg);
+    if (f->type == FT_INODE && f->ino && f->ino->kind == IK_BLK) {
+        u64 v;
+        switch (req) {
+        case 0x80081272: v = blk_size_of(f->ino); return copy_to_user(arg, &v, 8);                    /* BLKGETSIZE64 */
+        case 0x1260: v = blk_size_of(f->ino) / 512; return copy_to_user(arg, &v, 8);                  /* BLKGETSIZE */
+        case 0x1268: case 0x1277: { u32 s = blk_ssz_of(f->ino); return copy_to_user(arg, &s, 4); }    /* BLKSSZGET, BLKPBSZGET */
+        case 0x1261: return blk_flush(f->ino);                                                        /* BLKFLSBUF */
+        case 0x125F: return 0;                                                                        /* BLKRRPART */
+        }
+        return -ENOTTY;
+    }
     if (req == 0x541B && f->type == FT_NET) { u32 v = ns_unread(f->priv); return copy_to_user(arg, &v, 4); }
     if (req == 0x541B && (f->type == FT_PIPE_R || f->type == FT_SOCK) && f->pipe) {
         u32 v = f->pipe->head - f->pipe->tail;
@@ -877,7 +888,13 @@ s64 fs_syscall(int nr, struct regs *r, int *ok) {
         iput(i);
         return 0;
     }
-    case 74: case 75: case 162: case 306: case 277: case 73: case 221: case 187: return 0; /* fsync fdatasync sync syncfs sync_file_range flock fadvise readahead */
+    case 74: case 75: case 306: { /* fsync fdatasync syncfs: push the drive's write cache out for block devices */
+        struct file *f = fd_get((int)A0);
+        if (f && f->type == FT_INODE && f->ino && f->ino->kind == IK_BLK) return blk_flush(f->ino);
+        return 0;
+    }
+    case 162: blk_flush_all(); return 0; /* sync */
+    case 277: case 73: case 221: case 187: return 0; /* fsync fdatasync sync syncfs sync_file_range flock fadvise readahead */
     case 319: { /* memfd_create */
         struct inode *i = vfs_new_inode(S_IFREG | 0777);
         if (!i) return -ENOMEM;

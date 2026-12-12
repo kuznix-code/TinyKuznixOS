@@ -1,9 +1,13 @@
-/* TinyKuznixOS - framebuffer console + minimal desktop (top bar, draggable terminal window, mouse cursor) */
+/* TinyKuznixOS - framebuffer console; with TK_DESKTOP=1 also a minimal desktop (top bar, draggable terminal window,
+ * mouse cursor). Server builds compile with TK_DESKTOP=0 and contain none of the desktop code. */
 #include "../tk.h"
 #include "../core/font_data.h"
 
 static u32 *fb;
-static int W, H, S, swap, gui_on;
+static int W, H, S, swap;
+#if TK_DESKTOP
+static int gui_on;
+#endif
 
 static u32 cv(u32 c) { return swap ? ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF) : c; }
 
@@ -37,21 +41,26 @@ static void text(int x, int y, const char *s, u32 fg, u32 bg) {
 
 static const u32 pal[16] = {0x101418, 0xcc3b3b, 0x3bb36b, 0xd0a93b, 0x3b78cc, 0xb04fc8, 0x3bb8c8, 0xd0d4d8,
                             0x5a6068, 0xff6b6b, 0x6bf0a0, 0xffd866, 0x6ba8ff, 0xe08aff, 0x6be8ff, 0xffffff};
+#if TK_DESKTOP
 #define C_DESK 0x1d3b53
 #define C_BAR 0x0f1d29
 #define C_TITLE 0x2e6f9e
 #define C_FRAME 0x0a141c
+#endif
 
 /* ---- terminal state ---- */
 static int cols, rows, cx, cy, ox, oy; /* content origin in pixels */
 static u16 *cells;
 static u64 cells_cap;                  /* capacity of `cells` in entries */
+#if TK_DESKTOP
 static int gui_want;                   /* mode=desktop requested: the desktop comes up after boot (gui_start) */
+#endif
 /* escape-sequence parser + attributes */
 static int fgc = 7, bgc = 0, bold, rev, caret_on, cursor_vis = 1;
 static int esc_state, esc_np, esc_priv, esc_inter, esc_p[16], esc_str;
 static int rtop, rbot;                 /* scroll region (inclusive rows) */
 static int svx, svy, g0_gfx, utf_left, utf_cp;
+#if TK_DESKTOP
 static int wx, wy, ww, wh;
 static int mx, my, mshown, drag, dgx, dgy, pbtn;
 
@@ -80,6 +89,10 @@ static void mouse_show(void) {
         }
     mshown = 1;
 }
+#else
+#define mouse_hide() ((void)0)
+#define mouse_show() ((void)0)
+#endif
 
 static void cell_draw(int c, int r) {
     u16 v = cells[r * cols + c];
@@ -98,6 +111,7 @@ static void cells_draw_all(void) {
         for (int c = 0; c < cols; c++) cell_draw(c, r);
 }
 
+#if TK_DESKTOP
 static void bar_draw(void) {
     if (!gui_on) return;
     rect(0, 0, W, 24, C_BAR);
@@ -131,6 +145,9 @@ static void place_window(int nx, int ny) {
     wx = nx; wy = ny;
     ox = wx + 5; oy = wy + 26;
 }
+#else
+static void desktop_draw(void) { cells_draw_all(); }
+#endif
 
 static void term_reset(void) {
     fgc = 7; bgc = 0; bold = rev = 0; cursor_vis = 1;
@@ -143,6 +160,7 @@ static void term_reset(void) {
 static void geometry_console(void) {
     cols = W / 8; rows = H / 16; ox = oy = 0;
 }
+#if TK_DESKTOP
 /* desktop geometry: a window with an 80x30 terminal */
 static void geometry_desktop(void) {
     cols = (W - 40) / 8; if (cols > 80) cols = 80;
@@ -151,14 +169,19 @@ static void geometry_desktop(void) {
     place_window((W - ww) / 2, 24 + (H - 24 - wh) / 2);
     mx = W / 2; my = H / 2;
 }
+#endif
 
 /* The machine always boots into the full-screen text console, so the boot log looks the same in server and desktop
  * mode. With mode=desktop, init calls gui_start() once it has reached its final target and the desktop replaces it. */
 void gui_init(struct bootinfo *bi, int gui) {
     fb = (u32 *)bi->fb_base; W = bi->fb_w; H = bi->fb_h; S = bi->fb_stride;
     swap = !bi->fb_bgr;
+#if TK_DESKTOP
     gui_on = 0;
     gui_want = gui;
+#else
+    (void)gui;
+#endif
     if (!fb || !W) { cells = NULL; return; }
     geometry_console();
     u64 need = (u64)cols * rows * 2;
@@ -173,6 +196,7 @@ void gui_init(struct bootinfo *bi, int gui) {
     caret(1); caret_on = 1;
 }
 
+#if TK_DESKTOP
 void gui_start(void) {
     if (!gui_want || gui_on || !cells) return;
     mouse_hide();
@@ -184,6 +208,7 @@ void gui_start(void) {
     caret(1);
     mouse_show();
 }
+#endif
 
 /* ---------------- terminal emulation (VT100/ECMA-48 subset that TERM=linux and xterm programs use) ---------------- */
 static u16 blank(void) { return (u16)(' ' | (fgc << 8) | (bgc << 12)); }
@@ -467,6 +492,7 @@ void term_write_nl(const char *s, int n) {
 
 void term_size(int *c, int *r) { *c = cols; *r = rows; }
 
+#if TK_DESKTOP
 void gui_mouse(int dx, int dy, int btn) {
     if (!gui_on || !cells) return;
     int nmx = mx + dx, nmy = my + dy;
@@ -512,7 +538,11 @@ void gui_idle(void) {
         mouse_show();
     }
 }
+#else
+void gui_idle(void) { input_poll(); }
+#endif
 
+#if TK_DESKTOP
 /* ---- userland blit: copy w*h 0x00RRGGBB pixels to the screen ---- */
 void gfx_blit(int x, int y, int w, int h, const u32 *src) {
     if (!fb) return;
@@ -526,8 +556,10 @@ void gfx_blit(int x, int y, int w, int h, const u32 *src) {
     }
     mouse_show();
 }
+#endif
 void gfx_info(u32 *w, u32 *h) { *w = (u32)W; *h = (u32)H; }
 
+#if TK_DESKTOP
 /* repaint everything (after a full-screen program drew over the desktop) */
 void gui_refresh(void) {
     if (!cells) return;
@@ -536,3 +568,4 @@ void gui_refresh(void) {
     caret(1);
     mouse_show();
 }
+#endif

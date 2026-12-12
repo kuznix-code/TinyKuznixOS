@@ -162,6 +162,7 @@ s64 file_read(struct file *f, void *kbuf, u64 n) {
         f->pos += n;
         return (s64)n;
     case IK_FIFO: return -EBADF;
+    case IK_BLK: { s64 r = blk_rw(i, f->pos, kbuf, n, 0); if (r > 0) f->pos += (u64)r; return r; }
     }
     if ((i->mode & S_IFMT) == S_IFDIR) return -EISDIR;
     int r = ino_read(i, f->pos, kbuf, n);
@@ -194,6 +195,7 @@ s64 file_write(struct file *f, const void *kbuf, u64 n) {
     case IK_DEVFULL: return -ENOSPC;
     case IK_DEVTTY: return tty_write(kbuf, n);
     case IK_PROC: case IK_PROCDIR: return -EACCES;
+    case IK_BLK: { s64 r = blk_rw(i, f->pos, (void *)kbuf, n, 1); if (r > 0) f->pos += (u64)r; return r; }
     }
     if ((i->mode & S_IFMT) == S_IFDIR) return -EISDIR;
     if (f->flags & O_APPEND) f->pos = i->size;

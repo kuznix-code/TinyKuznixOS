@@ -10,27 +10,42 @@ endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
         src/core/sys_proc.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
-        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/e1000.c src/drivers/virtio_net.c src/net/net.c src/net/sock.c src/gui/gui.c \
+        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/e1000.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
 EFIOBJ := $(OUT)/src/arch/x86_64/efi.o
 BIOSOBJ := $(OUT)/src/arch/x86_64/bios.o
-KCFLAGS := -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
-           -mgeneral-regs-only -fshort-wchar -O2 -Wall -Wno-unused-function -fno-asynchronous-unwind-tables -fno-pic
-
-# Build variants:  MODE=server|desktop (default server = no desktop)   ROOTFS= (empty = built-in rootfs, or a dir with an unpacked Alpine minirootfs)
+# server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
 MODE    ?= server
 ifeq ($(filter $(MODE),server desktop),)
 $(error MODE must be server or desktop)
 endif
+TKDESK  := $(if $(filter desktop,$(MODE)),1,0)
+KCFLAGS := -DTK_DESKTOP=$(TKDESK) -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
+           -mgeneral-regs-only -fshort-wchar -O2 -Wall -Wno-unused-function -fno-asynchronous-unwind-tables -fno-pic
+
+# Build variants:  MODE=server|desktop (default server = no desktop)   ROOTFS= (empty = built-in rootfs, or a dir with an unpacked Alpine minirootfs)
 UCC     ?= musl-gcc
-UCFLAGS := -static -O2 -march=x86-64 -mtune=generic -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest hello gfxdemo
+UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic -Wall -Wno-format-truncation
+UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo)
+
+VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
+ROOTKIND := $(if $(ROOTFS),alpine,builtin)
+VARIANT  := $(MODE)-$(ROOTKIND)
+# PACKS="nano fastfetch": optional Alpine packages offered by the installer (needs network at build time, see tools/mkpacks.py)
+PACKS    ?=
+ALPINE_VERSION ?= 3.25
 
 all: iso
+update: $(OUT)/tinykuznixos-$(VARIANT)-$(ARCH).update.tar
 iso: $(OUT)/tinykuznixos-$(ARCH).iso
 
-$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h
+# changing MODE (server <-> desktop) must rebuild the kernel objects: TK_DESKTOP is compiled in
+$(OUT)/mode.stamp: FORCE
+	@mkdir -p $(OUT); echo "$(MODE)" | cmp -s - $@ || echo "$(MODE)" > $@
+FORCE:
+
+$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h $(OUT)/mode.stamp
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 
@@ -49,7 +64,25 @@ $(OUT)/root/bin/%: userland/%.c
 	$(UCC) $(UCFLAGS) -o $@ $<
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
-$(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) tools/terminfo-install.sh Makefile
+# GRUB images for BIOS installs to a hard disk (used by tkinstall)
+$(OUT)/grub/core.img: scripts/build-grub-hdd.sh
+	scripts/build-grub-hdd.sh $(OUT)/grub
+
+# optional Alpine packages for the installer (empty PACKS = none, smallest image)
+$(OUT)/packs/index: tools/mkpacks.py Makefile
+	rm -rf $(OUT)/packs
+	python3 tools/mkpacks.py --out $(OUT)/packs --alpine $(ALPINE_VERSION) $(if $(ROOTFS),--base-rootfs $(ROOTFS)) $(PACKS)
+
+PACKIDX := $(if $(strip $(PACKS)),$(OUT)/packs/index)
+
+# payload carried by the live image (the installer's source; base initrd = the running initrd)
+$(OUT)/payload.tar: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/grub/core.img tools/mkpayload.py $(PACKIDX)
+	python3 tools/mkpayload.py $@ $(VERSION) $(VARIANT) $(if $(PACKIDX),--packs $(OUT)/packs) BOOTX64.EFI=$(OUT)/BOOTX64.EFI \
+	  tkkernel.bin=$(OUT)/tkkernel.bin boot.img=$(OUT)/grub/boot.img core.img=$(OUT)/grub/core.img
+
+# initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
+# initrd-base.tar is the installed system; initrd.tar (the live medium) additionally carries the installer payload.
+$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) tools/terminfo-install.sh Makefile
 	rm -rf $(OUT)/stage && mkdir -p $(OUT)/stage
 	[ -z "$(ROOTFS)" ] || cp -a $(ROOTFS)/. $(OUT)/stage/
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
@@ -57,8 +90,10 @@ $(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLA
 	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
-	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(OUT)/root/bin/gfxdemo $(OUT)/stage/usr/bin/
+	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
 	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
+	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release
 	if [ -z "$(ROOTFS)" ]; then \
 	  cp $(OUT)/root/bin/tkbox $(OUT)/stage/bin/tkbox; \
 	  for a in `$(OUT)/root/bin/tkbox --list`; do ln -sf tkbox $(OUT)/stage/bin/$$a; done; \
@@ -66,9 +101,20 @@ $(OUT)/initrd.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLA
 	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/tksh\n' > $(OUT)/stage/etc/tkinit.conf; \
 	else \
 	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/sh\n' > $(OUT)/stage/etc/tkinit.conf; \
-	  echo 'PRETTY_NAME="TinyKuznixOS 0.1.1 (Alpine userland)"' >> $(OUT)/stage/etc/os-release; \
+	  echo 'PRETTY_NAME="TinyKuznixOS $(VERSION) (Alpine userland)"' >> $(OUT)/stage/etc/os-release; \
 	fi
 	python3 tools/mkinitrd.py $(OUT)/stage $@
+
+$(OUT)/initrd.tar: $(OUT)/initrd-base.tar $(OUT)/payload.tar tools/mkinitrd.py
+	mkdir -p $(OUT)/stage/usr/share/tkinstall
+	cp $(OUT)/payload.tar $(OUT)/stage/usr/share/tkinstall/payload.tar
+	python3 tools/mkinitrd.py $(OUT)/stage $@
+
+# update bundle for tkupdate: payload + base initrd, plus the <variant>.latest manifest the updater polls
+$(OUT)/tinykuznixos-$(VARIANT)-$(ARCH).update.tar: $(OUT)/payload.tar $(OUT)/initrd-base.tar
+	python3 tools/mkpayload.py $@ $(VERSION) $(VARIANT) --initrd $(OUT)/initrd-base.tar $(if $(PACKIDX),--packs $(OUT)/packs) \
+	  BOOTX64.EFI=$(OUT)/BOOTX64.EFI tkkernel.bin=$(OUT)/tkkernel.bin boot.img=$(OUT)/grub/boot.img core.img=$(OUT)/grub/core.img
+	printf 'version=%s\npayload=%s\nsha256=%s\n' $(VERSION) $(notdir $@) `sha256sum $@ | cut -d' ' -f1` > $(OUT)/$(VARIANT).latest
 
 $(OUT)/tinykuznixos-$(ARCH).iso: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/initrd.tar scripts/build-iso.sh
 	scripts/build-iso.sh $(OUT)/BOOTX64.EFI $(OUT)/initrd.tar $@ $(OUT)/tkkernel.bin
@@ -78,4 +124,4 @@ run: iso
 
 clean:
 	rm -rf build
-.PHONY: all iso run clean
+.PHONY: all iso update run clean
