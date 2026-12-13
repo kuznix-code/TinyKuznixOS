@@ -9,16 +9,19 @@ $(error ARCH=$(ARCH): only amd64 is implemented so far - see docs/PORTING.md and
 endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
-        src/core/sys_proc.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
+        src/core/sys_proc.c src/core/firmware.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
         src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/i2c_hid.c src/drivers/e1000.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
 EFIOBJ := $(OUT)/src/arch/x86_64/efi.o
 BIOSOBJ := $(OUT)/src/arch/x86_64/bios.o
+# optional firmware blobs copied into the initrd (/lib/firmware): make FW="rtlwifi/rtl8821cufw.bin ..." [FWDIR=/path/to/linux-firmware]
+FWDIR ?= /lib/firmware
+FW    ?= $(patsubst "%",%,$(CONFIG_FIRMWARE_FILES))
 # build configuration: `make menuconfig` (or `make defconfig`) writes .config; every CONFIG_* not set to "n" is enabled
 -include .config
 cfg = $(if $(filter n,$(CONFIG_$(1))),0,1)
-CFGFLAGS := $(foreach o,DRV_I2C_HID DRV_E1000 DRV_VIRTIO_NET DRV_USB DRV_BLK DESK_BFDI_THEME,-DCONFIG_$(o)=$(call cfg,$(o)))
+CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_VIRTIO_NET DRV_USB DRV_BLK DESK_BFDI_THEME,-DCONFIG_$(o)=$(call cfg,$(o)))
 # server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
 MODE    ?= $(if $(filter y,$(CONFIG_MODE_DESKTOP)),desktop,server)
 PACKS   ?= $(patsubst "%",%,$(CONFIG_PACKS))
@@ -100,6 +103,7 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
 	cp -a $(OVERLAY)/. $(OUT)/stage/
 	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
+	for f in $(FW); do [ -f "$(FWDIR)/$$f" ] || { echo "FW: $(FWDIR)/$$f not found"; exit 1; }; mkdir -p "$(OUT)/stage/lib/firmware/$$(dirname $$f)"; cp "$(FWDIR)/$$f" "$(OUT)/stage/lib/firmware/$$f"; done
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
 	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall)) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/

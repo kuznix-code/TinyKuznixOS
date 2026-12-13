@@ -13,6 +13,9 @@ typedef long long s64;
 
 #define TK_NAME "TinyKuznixOS"
 /* build-time options; `make menuconfig` writes .config, the Makefile passes -DCONFIG_*=0/1 (anything unset = enabled) */
+#ifndef CONFIG_FIRMWARE
+#define CONFIG_FIRMWARE 1
+#endif
 #ifndef CONFIG_DRV_I2C_HID
 #define CONFIG_DRV_I2C_HID 1
 #endif
@@ -312,6 +315,9 @@ void kbd_push_key(int c);                      /* ASCII / escape-sequence bytes 
 void ptr_event(int dx, int dy, int wheel, int buttons); /* relative pointer */
 void ptr_abs_event(int x, int y, int maxx, int maxy, int buttons); /* absolute pointer (touch/tablet) */
 void poll_devices(void);
+/* optional firmware loader (src/core/firmware.c): 0 = ok, data is kmalloc'd; free with fw_release() */
+int fw_request(const char *name, const u8 **data, u64 *len);
+void fw_release(const u8 *data);
 void i2c_hid_init(u64 tsc_per_ms);
 void i2c_hid_poll(void);
 

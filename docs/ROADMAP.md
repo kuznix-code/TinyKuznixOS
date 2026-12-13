@@ -12,6 +12,8 @@ version compare understands `.betaN`.
 
 0.2.0.beta1 (cont.): polled I2C-HID touchpad driver (UNTESTED on hardware) and `make menuconfig` (.config).
 
+0.2.0.beta1 (cont.): optional firmware loader (`fw_request`, /lib/firmware, linux-firmware; docs/FIRMWARE.md) - no driver uses it yet.
+
 Planned for 0.2.0 (not started): RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
 for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, arm64 (+CI) and i686 (server) ports.
 

@@ -6,6 +6,8 @@ CFG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.config')
 # (name, kind, default, title, help)
 OPTS = [
  ('MODE_DESKTOP', 'bool', False, 'Desktop mode (framebuffer GUI, mouse cursor, tkwall)', 'Off = server build with no desktop code at all.'),
+ ('FIRMWARE', 'bool', True, 'Firmware loader (/lib/firmware, linux-firmware blobs)', 'Lets drivers load binary firmware from the root filesystem (see docs/FIRMWARE.md).'),
+ ('FIRMWARE_FILES', 'str', '', 'Firmware files to bundle into the image', 'Space separated paths below FWDIR (default /lib/firmware), e.g. "rtlwifi/rtl8821cufw.bin".'),
  ('DRV_I2C_HID', 'bool', True, 'I2C-HID touchpads (ELAN etc., AMD/Intel DesignWare)', 'Polled driver for laptop touchpads. `i2c_hid=0` in /etc/tk.conf disables at runtime.'),
  ('DRV_USB', 'bool', True, 'USB (xHCI) keyboard/mouse', 'Disables the xHCI driver; PS/2 only.'),
  ('DRV_BLK', 'bool', True, 'Disk drivers (virtio-blk, AHCI, NVMe)', 'Needed by tkinstall.'),
