@@ -10,32 +10,41 @@ endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
         src/core/sys_proc.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
-        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/e1000.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/gui/gui.c \
+        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/i2c_hid.c src/drivers/e1000.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
 EFIOBJ := $(OUT)/src/arch/x86_64/efi.o
 BIOSOBJ := $(OUT)/src/arch/x86_64/bios.o
+# build configuration: `make menuconfig` (or `make defconfig`) writes .config; every CONFIG_* not set to "n" is enabled
+-include .config
+cfg = $(if $(filter n,$(CONFIG_$(1))),0,1)
+CFGFLAGS := $(foreach o,DRV_I2C_HID DRV_E1000 DRV_VIRTIO_NET DRV_USB DRV_BLK DESK_BFDI_THEME,-DCONFIG_$(o)=$(call cfg,$(o)))
 # server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
-MODE    ?= server
+MODE    ?= $(if $(filter y,$(CONFIG_MODE_DESKTOP)),desktop,server)
+PACKS   ?= $(patsubst "%",%,$(CONFIG_PACKS))
 ifeq ($(filter $(MODE),server desktop),)
 $(error MODE must be server or desktop)
 endif
 TKDESK  := $(if $(filter desktop,$(MODE)),1,0)
-KCFLAGS := -DTK_DESKTOP=$(TKDESK) -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
+KCFLAGS := -DTK_DESKTOP=$(TKDESK) $(CFGFLAGS) -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
            -mgeneral-regs-only -fshort-wchar -O2 -Wall -Wno-unused-function -fno-asynchronous-unwind-tables -fno-pic
 
 # Build variants:  MODE=server|desktop (default server = no desktop)   ROOTFS= (empty = built-in rootfs, or a dir with an unpacked Alpine minirootfs)
 UCC     ?= musl-gcc
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo tkwall)
+UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall))
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
 ROOTKIND := $(if $(ROOTFS),alpine,builtin)
 VARIANT  := $(MODE)-$(ROOTKIND)
 # PACKS="nano fastfetch": optional Alpine packages offered by the installer (needs network at build time, see tools/mkpacks.py)
 PACKS    ?=
-ALPINE_VERSION ?= 3.25
+ALPINE_VERSION ?= $(or $(patsubst "%",%,$(CONFIG_ALPINE_VERSION)),3.25)
 
+menuconfig:
+	python3 tools/menuconfig.py
+defconfig:
+	python3 tools/menuconfig.py --default
 all: iso
 update: $(OUT)/tinykuznixos-$(VARIANT)-$(ARCH).update.tar
 iso: $(OUT)/tinykuznixos-$(ARCH).iso
@@ -93,8 +102,8 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
-	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tkwall) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
-	$(if $(filter desktop,$(MODE)),python3 tools/mkwall.py assets/wallpapers $(OUT)/stage/usr/share/wallpapers)
+	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall)) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(CONFIG_DESK_WALLPAPER))),python3 tools/mkwall.py assets/wallpapers $(OUT)/stage/usr/share/wallpapers)
 	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
 	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
 	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release
@@ -131,4 +140,4 @@ run: iso
 
 clean:
 	rm -rf build
-.PHONY: all iso update run clean
+.PHONY: all iso update run clean menuconfig defconfig

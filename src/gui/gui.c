@@ -77,7 +77,7 @@ int gfx_set_wallpaper(int w, int h, const u32 *px) {
     if (o) kfree(o);
     return 0;
 }
-int gfx_set_theme(int t) { theme = t ? 1 : 0; return 0; }
+int gfx_set_theme(int t) { theme = (t && CONFIG_DESK_BFDI_THEME) ? 1 : 0; return 0; }
 #endif
 #endif
 

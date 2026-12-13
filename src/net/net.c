@@ -457,8 +457,12 @@ static int dhcp_run(void) {
 }
 
 void net_init(void) {
+#if CONFIG_DRV_VIRTIO_NET
     virtio_net_init();
+#endif
+#if CONFIG_DRV_E1000
     e1000_init();
+#endif
     if (!nic) { boot_warn("Network: no supported network card (virtio-net, e1000)"); return; }
     if (nic->link_up) for (int i = 0; i < 3000 && !nic->link_up(); i++) net_spin(1);
     int dhcp = dhcp_run();

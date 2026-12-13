@@ -98,3 +98,7 @@ Layout: `src/arch/x86_64`, `src/core` (mm, scheduler, syscalls), `src/fs` (vfs, 
 
 Inside the OS run `tktest` for a 50-check kernel compatibility self-test and `tkfetch` for system info.
 See docs/ROADMAP.md. License: MIT (font data derived from DejaVu Sans Mono, Bitstream Vera license).
+
+## Build configuration
+
+`make menuconfig` (curses; `make defconfig` for defaults) writes `.config`: desktop/server mode, drivers (I2C-HID touchpad, xHCI USB, disk, e1000, virtio-net), desktop wallpapers/BFDI theme, Alpine packages. Unset options stay enabled.
