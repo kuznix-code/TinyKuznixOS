@@ -10,8 +10,15 @@ desktop code removed from server builds, smaller ISOs.
 selectable BFDI desktop theme (not the default), wallpapers: kuznix-banner, windows7, bfdi-*; `reboot` fix (SIGTERM = reboot);
 version compare understands `.betaN`.
 
-Planned for 0.2.0 (not started): Elan I2C-HID touchpad (Lenovo 80YN), RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
-for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, arm64 (+CI) and i686 (server) ports.
+0.2.0.beta1 (cont.): polled I2C-HID touchpad driver (UNTESTED on hardware) and `make menuconfig` (.config).
+
+0.2.0.beta1 (cont.): optional firmware loader (`fw_request`, /lib/firmware, linux-firmware; docs/FIRMWARE.md) - no driver uses it yet.
+
+0.2.0.beta1 (cont.): `df` shows ~0 MB used on a fresh live system (initrd-backed files are no longer charged to the ramdisk); initial arm64
+(server only): UEFI entry, PL011 serial, generic timer, frame allocator, MMU takeover, EL1 vectors; boots in QEMU (CI). Kernel proper not ported.
+
+Planned for 0.2.0 (not started): RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
+for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, the arm64 kernel port and an i686 (server) port.
 
 Next:
 - USB mass storage and IDE/ATA disks; a persistent root/data filesystem (ext4/FAT) - the root is RAM-only today.

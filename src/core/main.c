@@ -4,6 +4,7 @@
 extern int g_respawn_init, g_strace;
 static char conf_mode[16] = "server";
 static char conf_init[96] = "/sbin/init";
+int g_i2c_hid_off;
 
 static void conf_load(void) {
     struct inode *i;
@@ -26,6 +27,7 @@ static void conf_load(void) {
             else if (!strcmp(p, "gui")) strncpy0(conf_mode, v[0] == '1' ? "desktop" : "server", sizeof conf_mode);
             else if (!strcmp(p, "strace")) g_strace = v[0] == '1';
             else if (!strcmp(p, "init")) strncpy0(conf_init, v, sizeof conf_init);
+            else if (!strcmp(p, "i2c_hid")) g_i2c_hid_off = v[0] == '0';
         }
         if (!e) break;
         p = e + 1;
@@ -75,9 +77,14 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     input_init();
     if (input_has_ps2()) boot_ok("Input: PS/2 keyboard and pointer"); else boot_warn("Input: no PS/2 controller (USB only)");
     pci_init();
+#if CONFIG_DRV_USB
     usb_init();
+#endif
+    i2c_hid_init(bi->tsc_per_ms);
     net_init();
+#if CONFIG_DRV_BLK
     blk_init();
+#endif
     if (timer_init(bi->tsc_per_ms)) boot_ok("Timer: LAPIC periodic tick at %d Hz, preemptive scheduling", HZ);
     else boot_warn("no LAPIC timer: cooperative scheduling only");
 

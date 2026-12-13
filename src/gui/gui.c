@@ -77,7 +77,7 @@ int gfx_set_wallpaper(int w, int h, const u32 *px) {
     if (o) kfree(o);
     return 0;
 }
-int gfx_set_theme(int t) { theme = t ? 1 : 0; return 0; }
+int gfx_set_theme(int t) { theme = (t && CONFIG_DESK_BFDI_THEME) ? 1 : 0; return 0; }
 #endif
 #endif
 
@@ -384,6 +384,15 @@ static void sgr(void) {
     }
 }
 
+static void reply(const char *r) { while (*r) kbd_push_key((u8)*r++); }
+static void reply_num(int a, int b) { /* ESC [ a ; b R */
+    char t[24]; int n = 0;
+    t[n++] = 0x1b; t[n++] = '[';
+    char d[8]; int k = 0; for (int v = a; v || !k; v /= 10) d[k++] = (char)('0' + v % 10); while (k) t[n++] = d[--k];
+    t[n++] = ';';
+    for (int v = b; v || !k; v /= 10) d[k++] = (char)('0' + v % 10); while (k) t[n++] = d[--k];
+    t[n++] = 'R'; t[n] = 0; reply(t);
+}
 static int arg(int i, int dflt) { return (i < esc_np && esc_p[i]) ? esc_p[i] : dflt; }
 
 static void csi(int fin) {
@@ -444,6 +453,8 @@ static void csi(int fin) {
     }
     case 's': svx = cx; svy = cy; break;
     case 'u': cx = svx; cy = svy; break;
+    case 'n': if (arg(0, 0) == 6) reply_num(cy + 1, cx + 1); else if (arg(0, 0) == 5) reply("\x1b[0n"); break; /* DSR */
+    case 'c': if (arg(0, 0) == 0) reply("\x1b[?6c"); break; /* DA: VT102, like the Linux console */
     }
 }
 
@@ -483,7 +494,7 @@ void term_write(const char *s, int n) {
         case 2: /* CSI */
             if (ch >= '0' && ch <= '9') {
                 if (esc_np == 0) esc_np = 1;
-                if (esc_np <= 16) esc_p[esc_np - 1] = esc_p[esc_np - 1] * 10 + (ch - '0');
+                if (esc_np <= 16) { int v = esc_p[esc_np - 1] * 10 + (ch - '0'); esc_p[esc_np - 1] = v > 16383 ? 16383 : v; }
             } else if (ch == ';' || ch == ':') {
                 if (esc_np == 0) esc_np = 1;
                 if (esc_np < 16) esc_np++;

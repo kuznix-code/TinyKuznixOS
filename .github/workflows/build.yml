@@ -70,6 +70,37 @@ jobs:
             build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.update.tar
             build/amd64/${{ matrix.mode }}-${{ matrix.rootfs }}.latest
 
+  # arm64 (initial, server only): builds the AArch64 boot path (serial, timer, memory, MMU, vectors) and boots it in QEMU;
+  # the rest of the kernel is not ported yet (arch/arm64/README.md).
+  # `alpine` additionally checks that the Alpine aarch64 minirootfs can be fetched (for the future arm64 image).
+  arm64:
+    name: arm64 server (initial boot path), ${{ matrix.rootfs }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rootfs: [builtin, alpine]
+    env:
+      ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld make curl qemu-system-arm qemu-efi-aarch64
+      - name: Build
+        run: make ARCH=arm64
+      - name: Fetch Alpine ${{ env.ALPINE_VERSION }} aarch64 minirootfs
+        if: matrix.rootfs == 'alpine'
+        run: scripts/fetch-rootfs.sh arm64
+      - name: Boot test (QEMU virt + edk2)
+        run: |
+          timeout 120 make ARCH=arm64 run 2>&1 | tee boot.log || true
+          grep -q "reached the end of the self-test" boot.log
+          ! grep -q "\[ FAIL \]\|\*\*\* exception" boot.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-boot
+          path: build/arm64/BOOTAA64.EFI
+
   publish-release:
     name: Publish ISO assets
     if: github.event_name == 'release' && github.event.action == 'published'

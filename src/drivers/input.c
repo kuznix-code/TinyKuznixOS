@@ -96,6 +96,7 @@ void input_poll(void) {
 void poll_devices(void) {
     input_poll();
     usb_poll();
+    i2c_hid_poll();
     net_poll();
     for (int n = 0; n < 32; n++) {
         int c = serial_getc();
