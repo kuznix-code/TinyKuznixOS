@@ -11,4 +11,4 @@ Per-arch checklist:
 4. User-mode entry/exit (`tk_run_user`, `tk_exit_to_kernel`), time source, input (USB HID or virtio-input), poweroff.
 5. Build target in the Makefile (`ARCH=`) and a toolchain triple.
 
-Targets: arm64 (aarch64-unknown-windows / efi), riscv64, i686, armv7 - none are started.
+Targets: arm64 (aarch64-unknown-windows / efi): initial UEFI stub only (`make ARCH=arm64`, arch/arm64/), kernel not ported; riscv64, i686, armv7 - not started.

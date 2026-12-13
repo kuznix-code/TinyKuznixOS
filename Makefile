@@ -4,6 +4,9 @@ OUT     := build/$(ARCH)
 ROOTFS  ?=                       # optional extra rootfs dir (e.g. extracted Alpine minirootfs), see scripts/fetch-rootfs.sh
 OVERLAY ?= rootfs-overlay
 
+ifeq ($(ARCH),arm64)
+include arch/arm64/arm64.mk
+else
 ifneq ($(ARCH),amd64)
 $(error ARCH=$(ARCH): only amd64 is implemented so far - see docs/PORTING.md and arch/$(ARCH)/README.md)
 endif
@@ -145,3 +148,4 @@ run: iso
 clean:
 	rm -rf build
 .PHONY: all iso update run clean menuconfig defconfig
+endif # ARCH
