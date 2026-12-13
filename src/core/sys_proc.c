@@ -103,7 +103,7 @@ static s64 do_select(int nfds, u64 ur, u64 uw, u64 ue, s64 timeout_ms) {
         }
         if (signal_pending(current)) return -ERESTARTSYS;
         if (timeout_ms < 0) sleep_on(&io_event);
-        else sleep_timeout(&io_event, end - uptime_ms());
+        else { u64 now = uptime_ms(); if (now >= end) continue; sleep_timeout(&io_event, end - now); }
     }
 }
 
@@ -372,7 +372,7 @@ static s64 do_sigtimedwait(u64 uset, u64 uinfo, u64 utimeout, u64 sz) {
         u64 saved = current->sigblocked;
         current->sigblocked |= set; /* keep them pending rather than interrupting */
         if (ms < 0) sleep_on(&sleep_chan);
-        else sleep_timeout(&sleep_chan, end - uptime_ms());
+        else { u64 nw = uptime_ms(); sleep_timeout(&sleep_chan, nw >= end ? 1 : end - nw); }
         current->sigblocked = saved;
     }
 }
