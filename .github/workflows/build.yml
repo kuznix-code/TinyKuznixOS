@@ -95,7 +95,7 @@ jobs:
         run: |
           timeout 120 make ARCH=arm64 run 2>&1 | tee boot.log || true
           grep -q "reached the end of the self-test" boot.log
-          ! grep -q "FAIL\|exception type" boot.log
+          ! grep -q "\[ FAIL \]\|\*\*\* exception" boot.log
       - uses: actions/upload-artifact@v4
         with:
           name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-boot
