@@ -590,7 +590,8 @@ static void pack_need(struct packs *k, const char *n) {
 static blob build_initrd(blob base, int strip_installer, struct packs *k) {
     struct obuf o = {0};
     struct nameset pfiles = {0}, pdirs = {0}, bdirs = {0};
-    for (int i = 0; i < k->np; i++) if (k->p[i].need && k->p[i].tar.n) tar_names(k->p[i].tar, &pfiles, &pdirs);
+    /* the live image already has every package unpacked: drop the files of ALL packs from the base, then add back the selected ones */
+    for (int i = 0; i < k->np; i++) if (k->p[i].tar.n) tar_names(k->p[i].tar, &pfiles, &pdirs);
     tar_copy(&o, base, strip_installer ? LIVE_DIR_PREFIX : NULL, &pfiles, NULL, &bdirs);
     for (int i = 0; i < k->np; i++) if (k->p[i].need && k->p[i].tar.n) tar_copy(&o, k->p[i].tar, NULL, NULL, &bdirs, &bdirs);
     ob_end(&o);

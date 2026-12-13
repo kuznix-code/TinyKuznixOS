@@ -108,9 +108,12 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	fi
 	python3 tools/mkinitrd.py $(OUT)/stage $@
 
-$(OUT)/initrd.tar: $(OUT)/initrd-base.tar $(OUT)/payload.tar tools/mkinitrd.py
+# the live medium also has every optional package unpacked, so nano/fastfetch work straight from the ISO; tkinstall removes the
+# ones that were not selected again when it builds the installed system's initrd
+$(OUT)/initrd.tar: $(OUT)/initrd-base.tar $(OUT)/payload.tar tools/mkinitrd.py $(PACKIDX)
 	mkdir -p $(OUT)/stage/usr/share/tkinstall
 	cp $(OUT)/payload.tar $(OUT)/stage/usr/share/tkinstall/payload.tar
+	$(if $(PACKIDX),for f in $(OUT)/packs/*.tar; do tar -xpf $$f -C $(OUT)/stage --no-same-owner || exit 1; done)
 	python3 tools/mkinitrd.py $(OUT)/stage $@
 
 # update bundle for tkupdate: payload + base initrd, plus the <variant>.latest manifest the updater polls

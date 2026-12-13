@@ -47,7 +47,8 @@ tkinstall --payload FILE                   install from a downloaded update bund
 
 **Optional Alpine packages.** Images built with `make PACKS="nano fastfetch"` (CI does this for the two Alpine-rootfs ISOs) carry those
 packages (and whatever dependencies the base rootfs lacks, resolved from Alpine's APKINDEX and checksum-verified by `tools/mkpacks.py`) and the
-installer offers them; chosen packages are merged into the installed initrd. `nano` and `fastfetch` are the packages verified to work;
+installer offers them. They are unpacked in the live image too, so `nano` and `fastfetch` work straight from the ISO; the installer keeps only the
+chosen ones in the installed initrd. `nano` and `fastfetch` are the packages verified to work;
 others are not offered because they are not known to work yet.
 
 **`tkupdate`** replaces kernel + initrd on an installed disk and re-applies the packages that were chosen at install time:
