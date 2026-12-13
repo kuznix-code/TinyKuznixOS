@@ -191,7 +191,9 @@ static int netup(void) {
 }
 
 static volatile int want_down;
-static void on_term(int s) { want_down = s == SIGUSR1 ? RB_POWER_OFF : s == SIGINT ? RB_AUTOBOOT : RB_POWER_OFF; }
+/* busybox/Alpine convention: SIGTERM and SIGINT = reboot, SIGUSR1 = halt, SIGUSR2 = poweroff.
+ * (Alpine's `reboot` applet sends SIGTERM; mapping it to poweroff made `reboot` shut the machine down.) */
+static void on_term(int s) { want_down = (s == SIGUSR1 || s == SIGUSR2) ? RB_POWER_OFF : RB_AUTOBOOT; }
 
 int main(int argc, char **argv) {
     if (getpid() != 1) {
@@ -207,7 +209,7 @@ int main(int argc, char **argv) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);
         sa.sa_handler = on_term;
-        sigaction(SIGINT, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGUSR2, &sa, NULL); sigaction(SIGTERM, &sa, NULL);
     }
     setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
     setenv("HOME", "/root", 1);
