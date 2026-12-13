@@ -101,6 +101,26 @@ jobs:
           name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-boot
           path: build/arm64/BOOTAA64.EFI
 
+  # i686 (initial, server only): 32-bit multiboot boot path (GDT/IDT, serial+VGA, PIT tick, memory, paging, int 0x80), booted in QEMU.
+  i686:
+    name: i686 server (initial boot path)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld make qemu-system-x86
+      - name: Build
+        run: make ARCH=i686
+      - name: Boot test (QEMU)
+        run: |
+          timeout 60 make ARCH=i686 run 2>&1 | tee boot.log || true
+          grep -q "reached the end of the self-test" boot.log
+          ! grep -q "\[ FAIL \]\|\*\*\* exception" boot.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinykuznixos-server-i686-boot
+          path: build/i686/tkkernel.elf
+
   publish-release:
     name: Publish ISO assets
     if: github.event_name == 'release' && github.event.action == 'published'

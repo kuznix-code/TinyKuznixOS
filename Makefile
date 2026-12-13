@@ -6,6 +6,8 @@ OVERLAY ?= rootfs-overlay
 
 ifeq ($(ARCH),arm64)
 include arch/arm64/arm64.mk
+else ifeq ($(ARCH),i686)
+include arch/i686/i686.mk
 else
 ifneq ($(ARCH),amd64)
 $(error ARCH=$(ARCH): only amd64 is implemented so far - see docs/PORTING.md and arch/$(ARCH)/README.md)

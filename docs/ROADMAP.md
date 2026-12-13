@@ -17,8 +17,10 @@ version compare understands `.betaN`.
 0.2.0.beta1 (cont.): `df` shows ~0 MB used on a fresh live system (initrd-backed files are no longer charged to the ramdisk); initial arm64
 (server only): UEFI entry, PL011 serial, generic timer, frame allocator, MMU takeover, EL1 vectors; boots in QEMU (CI). Kernel proper not ported.
 
+0.2.0.beta1 (cont.): initial i686 (server only): multiboot boot path with serial/VGA, PIT tick, memory, paging, int 0x80; boots in QEMU (CI).
+
 Planned for 0.2.0 (not started): RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
-for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, the arm64 kernel port and an i686 (server) port.
+for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, and the arm64/i686 kernel ports beyond the boot paths.
 
 Next:
 - USB mass storage and IDE/ATA disks; a persistent root/data filesystem (ext4/FAT) - the root is RAM-only today.
