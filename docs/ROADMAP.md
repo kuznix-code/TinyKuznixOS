@@ -15,7 +15,7 @@ version compare understands `.betaN`.
 0.2.0.beta1 (cont.): optional firmware loader (`fw_request`, /lib/firmware, linux-firmware; docs/FIRMWARE.md) - no driver uses it yet.
 
 0.2.0.beta1 (cont.): `df` shows ~0 MB used on a fresh live system (initrd-backed files are no longer charged to the ramdisk); initial arm64
-(server only): UEFI stub + CI, kernel not ported.
+(server only): UEFI entry, PL011 serial, generic timer, frame allocator, MMU takeover, EL1 vectors; boots in QEMU (CI). Kernel proper not ported.
 
 Planned for 0.2.0 (not started): RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
 for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, the arm64 kernel port and an i686 (server) port.

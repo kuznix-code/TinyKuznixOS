@@ -70,10 +70,11 @@ jobs:
             build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.update.tar
             build/amd64/${{ matrix.mode }}-${{ matrix.rootfs }}.latest
 
-  # arm64 (initial, server only): builds the AArch64 UEFI stub; the kernel is not ported yet (arch/arm64/README.md).
+  # arm64 (initial, server only): builds the AArch64 boot path (serial, timer, memory, MMU, vectors) and boots it in QEMU;
+  # the rest of the kernel is not ported yet (arch/arm64/README.md).
   # `alpine` additionally checks that the Alpine aarch64 minirootfs can be fetched (for the future arm64 image).
   arm64:
-    name: arm64 server (initial), ${{ matrix.rootfs }}
+    name: arm64 server (initial boot path), ${{ matrix.rootfs }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -85,17 +86,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld make curl qemu-system-arm qemu-efi-aarch64
-      - name: Build UEFI stub
+      - name: Build
         run: make ARCH=arm64
       - name: Fetch Alpine ${{ env.ALPINE_VERSION }} aarch64 minirootfs
         if: matrix.rootfs == 'alpine'
         run: scripts/fetch-rootfs.sh arm64
-      - name: Boot smoke test (experimental)
-        continue-on-error: true
-        run: timeout 90 make ARCH=arm64 run 2>&1 | tee boot.log; grep -q "arm64 (initial UEFI stub" boot.log
+      - name: Boot test (QEMU virt + edk2)
+        run: |
+          timeout 120 make ARCH=arm64 run 2>&1 | tee boot.log || true
+          grep -q "reached the end of the self-test" boot.log
+          ! grep -q "FAIL\|exception type" boot.log
       - uses: actions/upload-artifact@v4
         with:
-          name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-stub
+          name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-boot
           path: build/arm64/BOOTAA64.EFI
 
   publish-release:
