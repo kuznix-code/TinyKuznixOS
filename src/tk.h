@@ -12,7 +12,7 @@ typedef long long s64;
 #define NULL ((void *)0)
 
 #define TK_NAME "TinyKuznixOS"
-#define TK_VERSION "0.1.3"
+#define TK_VERSION "0.2.0.beta1"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -295,6 +295,8 @@ void ptr_abs_event(int x, int y, int maxx, int maxy, int buttons); /* absolute p
 void poll_devices(void);
 
 /* ---- gfx.c / gui ---- */
+int gfx_set_wallpaper(int w, int h, const u32 *px);
+int gfx_set_theme(int t);
 void gfx_info(u32 *w, u32 *h);
 void gui_init(struct bootinfo *bi, int gui);
 void term_write(const char *s, int n);

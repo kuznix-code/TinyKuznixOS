@@ -6,6 +6,13 @@ tkinit boot progress, tkfetch, PS/2 + xHCI USB input, 4 ISO variants in CI, TCP/
 desktop code removed from server builds, smaller ISOs.
 0.1.3: boot fix for real hardware - user SS had RPL 0 after SYSRET, so the first IRETQ to init raised #GP and init restarted in a loop.
 
+0.2.0.beta1: desktop wallpaper changer (`tkwall list|set|next|none|theme`, kernel syscalls 1009/1010), default wallpaper kuznix-banner,
+selectable BFDI desktop theme (not the default), wallpapers: kuznix-banner, windows7, bfdi-*; `reboot` fix (SIGTERM = reboot);
+version compare understands `.betaN`.
+
+Planned for 0.2.0 (not started): Elan I2C-HID touchpad (Lenovo 80YN), RTL8811CU Wi-Fi (USB + 8821cu firmware/driver, WPA), more syscalls
+for apk/GTK4, vim freeze + segfault investigation, smaller ISOs, live-ISO "~0 MB used" disk, arm64 (+CI) and i686 (server) ports.
+
 Next:
 - USB mass storage and IDE/ATA disks; a persistent root/data filesystem (ext4/FAT) - the root is RAM-only today.
 - TLS (so `tkupdate` can use https:// release URLs), more Alpine packages beyond nano and fastfetch.

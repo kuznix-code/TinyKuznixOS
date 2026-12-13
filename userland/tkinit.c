@@ -252,7 +252,7 @@ int main(int argc, char **argv) {
 
     /* mode=desktop: the machine booted into the same text console as server mode; now that the final target is
      * reached the desktop replaces it (a no-op in server mode) */
-    if (syscall(1008) > 0) { usleep(700000); syscall(1007); }
+    if (syscall(1008) > 0) { usleep(700000); syscall(1007); if (!fork()) { execl("/usr/bin/tkwall", "tkwall", "apply", (char *)NULL); _exit(0); } }
 
     if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
     /* console respawn loop (getty-like) */
