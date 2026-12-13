@@ -43,9 +43,42 @@ static const u32 pal[16] = {0x101418, 0xcc3b3b, 0x3bb36b, 0xd0a93b, 0x3b78cc, 0x
                             0x5a6068, 0xff6b6b, 0x6bf0a0, 0xffd866, 0x6ba8ff, 0xe08aff, 0x6be8ff, 0xffffff};
 #if TK_DESKTOP
 #define C_DESK 0x1d3b53
-#define C_BAR 0x0f1d29
-#define C_TITLE 0x2e6f9e
 #define C_FRAME 0x0a141c
+#if TK_DESKTOP
+/* themes: 0 = default, 1 = BFDI (bright, cartoon-ish) */
+static int theme;
+static u32 C_BAR_v(void) { return theme ? 0x1565c0 : 0x0f1d29; }
+static u32 C_TITLE_v(void) { return theme ? 0xfb8c00 : 0x2e6f9e; }
+#define C_BAR C_BAR_v()
+#define C_TITLE C_TITLE_v()
+#define C_DESKBG (theme ? 0x4fc3f7 : C_DESK)
+/* wallpaper: w*h 0x00RRGGBB pixels, nearest-neighbour scaled to the screen while painting */
+static u32 *wall;
+static int ww_, wh_;
+static void desk_rect(int x, int y, int w, int h) {
+    if (!wall) { rect(x, y, w, h, C_DESKBG); return; }
+    if (x < 0) w += x, x = 0;
+    if (y < 0) h += y, y = 0;
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    for (int j = 0; j < h; j++) {
+        u32 *p = fb + (u64)(y + j) * S + x;
+        const u32 *row = wall + (u64)(((u64)(y + j) * wh_) / H) * ww_;
+        for (int i = 0; i < w; i++) p[i] = cv(row[((u64)(x + i) * ww_) / W]);
+    }
+}
+int gfx_set_wallpaper(int w, int h, const u32 *px) {
+    if (w == 0) { u32 *o = wall; wall = NULL; if (o) kfree(o); return 0; }
+    if (w < 16 || h < 16 || w > 1920 || h > 1080) return -22;
+    u32 *n = kmalloc((u64)w * h * 4);
+    if (!n) return -12;
+    for (u64 i = 0; i < (u64)w * h; i++) n[i] = px[i];
+    u32 *o = wall; wall = n; ww_ = w; wh_ = h;
+    if (o) kfree(o);
+    return 0;
+}
+int gfx_set_theme(int t) { theme = t ? 1 : 0; return 0; }
+#endif
 #endif
 
 /* ---- terminal state ---- */
@@ -136,7 +169,7 @@ static void window_draw(void) {
 }
 
 static void desktop_draw(void) {
-    if (gui_on) rect(0, 0, W, H, C_DESK);
+    if (gui_on) desk_rect(0, 0, W, H);
     bar_draw();
     window_draw();
 }
@@ -510,7 +543,7 @@ void gui_mouse(int dx, int dy, int btn) {
         int nx = mx - dgx, ny = my - dgy;
         if (ny < 24) ny = 24;
         if (nx != wx || ny != wy) {
-            rect(wx, wy, ww, wh, C_DESK);
+            desk_rect(wx, wy, ww, wh);
             place_window(nx, ny);
             window_draw();
             caret(1);

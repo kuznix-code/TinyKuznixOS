@@ -191,7 +191,9 @@ static int netup(void) {
 }
 
 static volatile int want_down;
-static void on_term(int s) { want_down = s == SIGUSR1 ? RB_POWER_OFF : s == SIGINT ? RB_AUTOBOOT : RB_POWER_OFF; }
+/* busybox/Alpine convention: SIGTERM and SIGINT = reboot, SIGUSR1 = halt, SIGUSR2 = poweroff.
+ * (Alpine's `reboot` applet sends SIGTERM; mapping it to poweroff made `reboot` shut the machine down.) */
+static void on_term(int s) { want_down = (s == SIGUSR1 || s == SIGUSR2) ? RB_POWER_OFF : RB_AUTOBOOT; }
 
 int main(int argc, char **argv) {
     if (getpid() != 1) {
@@ -207,7 +209,7 @@ int main(int argc, char **argv) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);
         sa.sa_handler = on_term;
-        sigaction(SIGINT, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL); sigaction(SIGUSR1, &sa, NULL); sigaction(SIGUSR2, &sa, NULL); sigaction(SIGTERM, &sa, NULL);
     }
     setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
     setenv("HOME", "/root", 1);
@@ -250,7 +252,7 @@ int main(int argc, char **argv) {
 
     /* mode=desktop: the machine booted into the same text console as server mode; now that the final target is
      * reached the desktop replaces it (a no-op in server mode) */
-    if (syscall(1008) > 0) { usleep(700000); syscall(1007); }
+    if (syscall(1008) > 0) { usleep(700000); syscall(1007); if (!fork()) { execl("/usr/bin/tkwall", "tkwall", "apply", (char *)NULL); _exit(0); } }
 
     if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
     /* console respawn loop (getty-like) */

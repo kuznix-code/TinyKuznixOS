@@ -37,6 +37,19 @@ s64 tk_syscall_dispatch(struct regs *r) {
 #else
         return -ENOSYS;
 #endif
+    case 1009: /* set_wallpaper(w, h, pixels): w=0 clears; desktop builds only */
+#if TK_DESKTOP
+        if (r->rdi && !uaccess_ok(r->rdx, r->rdi * r->rsi * 4, 0)) return -EFAULT;
+        { int e = gfx_set_wallpaper((int)r->rdi, (int)r->rsi, (const u32 *)r->rdx); if (!e) gui_refresh(); return e; }
+#else
+        return -ENOSYS;
+#endif
+    case 1010: /* set_theme(0 default | 1 bfdi) */
+#if TK_DESKTOP
+        gfx_set_theme((int)r->rdi); gui_refresh(); return 0;
+#else
+        return -ENOSYS;
+#endif
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);
     case 1003: gui_idle(); return 0;

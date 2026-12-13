@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION_STR "0.1.3"
+#define VERSION_STR "0.2.0.beta1"
 #define LIVE_PAYLOAD "/usr/share/tkinstall/payload.tar"
 #define LIVE_DIR_PREFIX "usr/share/tkinstall"
 #define ESP_NAME "TinyKuznixOS ESP"
@@ -758,7 +758,18 @@ static int do_install(int argc, char **argv) {
 }
 
 /* ------------------------------------------------------------------ updater */
+/* "0.2.0.beta1" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
 static int vercmp(const char *a, const char *b) {
+    const char *pa = strstr(a, ".beta"), *pb = strstr(b, ".beta");
+    if (pa || pb) {
+        char ca[32], cb[32]; snprintf(ca, sizeof ca, "%.*s", pa ? (int)(pa - a) : (int)strlen(a), a); snprintf(cb, sizeof cb, "%.*s", pb ? (int)(pb - b) : (int)strlen(b), b);
+        int c = vercmp(ca, cb);
+        if (c) return c;
+        if (!pa) return 1;
+        if (!pb) return -1;
+        long x = atol(pa + 5), y = atol(pb + 5);
+        return x < y ? -1 : x > y;
+    }
     for (;;) {
         long x = strtol(a, (char **)&a, 10), y = strtol(b, (char **)&b, 10);
         if (x != y) return x < y ? -1 : 1;

@@ -27,7 +27,7 @@ KCFLAGS := -DTK_DESKTOP=$(TKDESK) -target x86_64-unknown-windows -ffreestanding 
 # Build variants:  MODE=server|desktop (default server = no desktop)   ROOTFS= (empty = built-in rootfs, or a dir with an unpacked Alpine minirootfs)
 UCC     ?= musl-gcc
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo)
+UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo tkwall)
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
 ROOTKIND := $(if $(ROOTFS),alpine,builtin)
@@ -93,7 +93,8 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
-	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tkwall) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	$(if $(filter desktop,$(MODE)),python3 tools/mkwall.py assets/wallpapers $(OUT)/stage/usr/share/wallpapers)
 	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
 	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
 	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release
