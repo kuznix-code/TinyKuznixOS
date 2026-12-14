@@ -28,6 +28,18 @@ static const u8 bcast[6] = {255, 255, 255, 255, 255, 255};
 #define SEQ_LE(a, b) ((s32)((a) - (b)) <= 0)
 
 void nic_register(struct nic *n) { if (!nic) nic = n; }
+/* Hot-pluggable NICs (USB tethering / dongles). A USB NIC offered before net_init() is used only when no PCI card was found;
+ * offered later (hot-plug) it is taken when nothing else is active and `net_pending` asks userland (syscall 1011) to run DHCP. */
+static struct nic *offered;
+static int net_pending, net_busy;
+void nic_offer(struct nic *n) {
+    offered = n;
+    if (!nic) { nic = n; g_net.up = 0; net_pending = 1; }
+}
+void nic_remove(struct nic *n) {
+    if (offered == n) offered = NULL;
+    if (nic == n) { nic = NULL; g_net.up = 0; g_net.ip = 0; net_pending = 0; }
+}
 
 /* ---------------- checksums ---------------- */
 static u32 csum_add(u32 s, const void *d, u32 n) {
@@ -456,14 +468,7 @@ static int dhcp_run(void) {
     return 0;
 }
 
-void net_init(void) {
-#if CONFIG_DRV_VIRTIO_NET
-    virtio_net_init();
-#endif
-#if CONFIG_DRV_E1000
-    e1000_init();
-#endif
-    if (!nic) { boot_warn("Network: no supported network card (virtio-net, e1000)"); return; }
+static void net_configure(void) {
     if (nic->link_up) for (int i = 0; i < 3000 && !nic->link_up(); i++) net_spin(1);
     int dhcp = dhcp_run();
     if (!dhcp) {
@@ -480,13 +485,35 @@ void net_init(void) {
     boot_ok("Network: %s %s mask %s gw %s (%s)", nic->name, a, m, g, dhcp ? "DHCP" : "static");
 }
 
+void net_init(void) {
+#if CONFIG_DRV_VIRTIO_NET
+    virtio_net_init();
+#endif
+#if CONFIG_DRV_E1000
+    e1000_init();
+#endif
+    if (!nic) { boot_warn("Network: no supported network card (virtio-net, e1000, USB tethering)"); return; }
+    net_pending = 0;
+    net_configure();
+}
+
+/* extension syscall 1011: net_renew - (re)run DHCP on the current NIC, e.g. after plugging in a phone. Returns 0 = configured. */
+s64 net_renew_syscall(void) {
+    if (!nic) return -19; /* ENODEV */
+    if (net_busy) return -16; /* EBUSY */
+    net_busy = 1; net_pending = 0; g_net.up = 0;
+    net_configure();
+    net_busy = 0;
+    return 0;
+}
+
 /* extension syscall 1006: net_info */
-struct net_info { u8 mac[6]; u8 up; u8 pad; u32 ip, mask, gw, dns; char name[8]; u64 rx_pkts, tx_pkts, rx_bytes, tx_bytes; };
+struct net_info { u8 mac[6]; u8 up; u8 pending; u32 ip, mask, gw, dns; char name[8]; u64 rx_pkts, tx_pkts, rx_bytes, tx_bytes; };
 s64 net_info_syscall(u64 uptr) {
     struct net_info i;
     memset(&i, 0, sizeof i);
     if (nic) { memcpy(i.mac, nic->mac, 6); memcpy(i.name, nic->name, 8); }
-    i.up = (u8)g_net.up; i.ip = g_net.ip; i.mask = g_net.mask; i.gw = g_net.gw; i.dns = g_net.dns;
+    i.up = (u8)g_net.up; i.pending = (u8)net_pending; i.ip = g_net.ip; i.mask = g_net.mask; i.gw = g_net.gw; i.dns = g_net.dns;
     i.rx_pkts = rx_pkts; i.tx_pkts = tx_pkts; i.rx_bytes = rx_bytes; i.tx_bytes = tx_bytes;
     return copy_to_user(uptr, &i, sizeof i);
 }

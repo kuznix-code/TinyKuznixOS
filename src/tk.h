@@ -28,6 +28,9 @@ typedef long long s64;
 #ifndef CONFIG_DRV_USB
 #define CONFIG_DRV_USB 1
 #endif
+#ifndef CONFIG_DRV_USB_NET
+#define CONFIG_DRV_USB_NET 1
+#endif
 #ifndef CONFIG_DRV_BLK
 #define CONFIG_DRV_BLK 1
 #endif

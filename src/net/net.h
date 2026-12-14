@@ -10,6 +10,9 @@ struct nic {
     void (*poll)(void);
 };
 void nic_register(struct nic *n);
+void nic_offer(struct nic *n);  /* hot-pluggable NIC (USB) */
+void nic_remove(struct nic *n);
+s64 net_renew_syscall(void);
 void net_rx(const u8 *frame, u32 len); /* called by drivers for every received ethernet frame */
 void e1000_init(void);
 void virtio_net_init(void);
