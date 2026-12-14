@@ -52,6 +52,7 @@ s64 tk_syscall_dispatch(struct regs *r) {
 #endif
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);
+    case 1011: return net_renew_syscall();
     case 1003: gui_idle(); return 0;
     case 1004: /* gui_refresh: repaint the desktop after drawing over it */
         gui_refresh();

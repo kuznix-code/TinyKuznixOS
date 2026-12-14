@@ -6,6 +6,9 @@
  * PS/2 / touchpad support lives in input.c; I2C-HID touchpads are not supported.
  */
 #include "../tk.h"
+#if CONFIG_DRV_USB_NET
+#include "../net/net.h"
+#endif
 
 #define PAGE_SZ 4096
 #define RING_N 256
@@ -79,6 +82,9 @@ static u8 *ctlbuf;
 static int event_wait(u64 want_ptr, int want_cmd, u32 *code, u32 *ctlout, u64 timeout_us);
 
 static void handle_event(volatile u32 *e);
+#if CONFIG_DRV_USB_NET
+static int un_event(u32 slot, u32 epid, u32 code, volatile u32 *e);
+#endif
 static int process_events(u64 want_ptr, int want_cmd, u32 *code, u32 *ctlout, int *found) {
     int n = 0;
     while ((evr[evdeq * 4 + 3] & 1) == (u32)evcyc) {
@@ -226,6 +232,9 @@ static void handle_event(volatile u32 *e) {
     if (type == 34) { port_change = 1; return; }
     if (type != 32) return;
     u32 slot = e[3] >> 24, epid = (e[3] >> 16) & 31, code = e[2] >> 24;
+#if CONFIG_DRV_USB_NET
+    if (un_event(slot, epid, code, e)) return;
+#endif
     for (int i = 0; i < MAXDEV; i++) {
         struct udev *d = &devs[i];
         if (!d->used || (u32)d->slot != slot) continue;
@@ -317,6 +326,199 @@ static struct udev *alloc_dev(void) {
 
 static int ilog2(int v) { int r = 0; while (v > 1) { v >>= 1; r++; } return r; }
 
+#if CONFIG_DRV_USB_NET
+/* ---------------- USB network adapters: CDC-ECM and RNDIS ----------------
+ * Phone "USB tethering" (Android uses RNDIS, newer versions CDC-ECM) and USB Ethernet dongles appear as NIC "usb0".
+ * One adapter at a time. Bulk-IN keeps one buffer posted; bulk-OUT uses a small pool and never waits (a full pool drops the
+ * frame, TCP retransmits). Not supported: NCM, ipheth, hubs, devices whose network function is not in configuration 1. */
+#define UN_NTX 8
+#define UN_RXBUF 4096
+#define UN_HDR 44 /* RNDIS_PACKET_MSG header */
+static struct {
+    int active, kind; /* 1 = ECM, 2 = RNDIS */
+    struct udev *d;
+    int rx_dci, tx_dci, tx_mps, rx_mps;
+    struct ring rxr, txr;
+    u8 *rxbuf, *txbuf[UN_NTX];
+    int tx_head, tx_inflight, ka_pending;
+    u32 ka_id;
+    struct nic nic;
+} un;
+static int un_poll_guard, un_comm;
+static void un_poll(void);
+
+static void put32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(v >> 16); p[3] = (u8)(v >> 24); }
+static u32 get32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+
+static int un_link(void) { return un.active; }
+static int un_tx(const void *frame, u32 len) {
+    if (!un.active || len > 1514 || un.tx_inflight >= UN_NTX) return -1;
+    u8 *b = un.txbuf[un.tx_head];
+    u32 n = len;
+    if (un.kind == 2) {
+        memset(b, 0, UN_HDR);
+        put32(b, 1); put32(b + 4, UN_HDR + len); put32(b + 8, UN_HDR - 8); put32(b + 12, len);
+        memcpy(b + UN_HDR, frame, len);
+        n = UN_HDR + len;
+    } else memcpy(b, frame, len);
+    if (n % (u32)un.tx_mps == 0) b[n++] = 0; /* avoid needing a zero-length packet */
+    ring_push(&un.txr, (u32)pa(b), (u32)(pa(b) >> 32), n, (1u << 10) | (1u << 5));
+    un.tx_head = (un.tx_head + 1) % UN_NTX; un.tx_inflight++;
+    db[un.d->slot] = (u32)un.tx_dci;
+    return 0;
+}
+
+static void un_repost(void) {
+    ring_push(&un.rxr, (u32)pa(un.rxbuf), (u32)(pa(un.rxbuf) >> 32), UN_RXBUF, (1u << 10) | (1u << 5));
+    db[un.d->slot] = (u32)un.rx_dci;
+}
+
+static int un_event(u32 slot, u32 epid, u32 code, volatile u32 *e) {
+    if (!un.active || (u32)un.d->slot != slot) return 0;
+    if ((int)epid == un.tx_dci) { if (un.tx_inflight > 0) un.tx_inflight--; return 1; }
+    if ((int)epid != un.rx_dci) return 0;
+    int len = UN_RXBUF - (int)(e[2] & 0xFFFFFF);
+    if ((code == 1 || code == 13) && len > 0) {
+        if (un.kind == 1) net_rx(un.rxbuf, (u32)len);
+        else
+            for (int o = 0; o + 8 <= len;) { /* a transfer may hold several RNDIS messages */
+                u32 type = get32(un.rxbuf + o), ml = get32(un.rxbuf + o + 4);
+                if (ml < 8 || o + (int)ml > len) break;
+                if (type == 1 && ml >= UN_HDR) {
+                    u32 off = get32(un.rxbuf + o + 8) + 8, dl = get32(un.rxbuf + o + 12);
+                    if (off + dl <= ml) net_rx(un.rxbuf + o + off, dl);
+                } else if (type == 8 && ml >= 12) { un.ka_pending = 1; un.ka_id = get32(un.rxbuf + o + 8); } /* KEEPALIVE */
+                o += (int)ml;
+            }
+    }
+    if (code == 1 || code == 13 || code == 4) un_repost();
+    return 1;
+}
+
+/* RNDIS control message: send on EP0, poll for the response */
+static int rndis_cmd(struct udev *d, u8 *msg, u32 len, u32 expect) {
+    for (u32 i = 0; i < len; i++) ctlbuf[i] = msg[i];
+    int sr = ctl(d, 0x21, 0, 0, (u16)un_comm, (u16)len, 0);
+    if (sr) { kprintf("usb: rndis: send failed (%d)\n", sr); return -1; }
+    int rc = 0;
+    for (int t = 0; t < 100; t++) {
+        mdelay(5);
+        for (int i = 0; i < 64; i++) ctlbuf[i] = 0;
+        rc = ctl(d, 0xA1, 1, 0, (u16)un_comm, 256, 1);
+        if (rc == 0 && get32(ctlbuf) == expect) return 0;
+    }
+    kprintf("usb: rndis: no response to 0x%x (rc=%d, got 0x%x)\n", expect, rc, get32(ctlbuf));
+    return -1;
+}
+
+static int un_rndis_setup(struct udev *d, u8 *mac) {
+    u8 m[40]; memset(m, 0, sizeof m);
+    put32(m, 2); put32(m + 4, 24); put32(m + 8, 1); put32(m + 12, 1); put32(m + 16, 0); put32(m + 20, UN_RXBUF);
+    if (rndis_cmd(d, m, 24, 0x80000002) || get32(ctlbuf + 12) != 0) return -1;
+    memset(m, 0, sizeof m); /* OID_802_3_PERMANENT_ADDRESS */
+    put32(m, 4); put32(m + 4, 28); put32(m + 8, 2); put32(m + 12, 0x01010101);
+    if (rndis_cmd(d, m, 28, 0x80000004) == 0 && get32(ctlbuf + 12) == 0 && get32(ctlbuf + 16) >= 6) {
+        u32 off = 8 + get32(ctlbuf + 20);
+        if (off + 6 <= 256) for (int i = 0; i < 6; i++) mac[i] = ctlbuf[off + i];
+    }
+    memset(m, 0, sizeof m); /* OID_GEN_CURRENT_PACKET_FILTER = directed | all-multicast | broadcast */
+    put32(m, 5); put32(m + 4, 32); put32(m + 8, 3); put32(m + 12, 0x0001010E); put32(m + 16, 4); put32(m + 20, 20); put32(m + 28, 0x0D);
+    if (rndis_cmd(d, m, 32, 0x80000005) || get32(ctlbuf + 12) != 0) return -1;
+    return 0;
+}
+
+static int hexv(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
+
+/* Look for a network function in the configuration descriptor and set it up. Returns 1 if the device was claimed. */
+static int un_try(struct udev *d, const u8 *cfg, int total, int cfgval, int port) {
+    if (un.active) return 0;
+    int kind = 0, comm = -1, macstr = 0;
+    int data_if = -1, data_alt = 0, rx_ep = 0, tx_ep = 0, rx_mps = 0, tx_mps = 0;
+    int cif = -1, calt = 0, ccls = 0, in_ep = 0, out_ep = 0, in_mps = 0, out_mps = 0;
+    for (int i = 0; i + 2 <= total && cfg[i];) {
+        int l = cfg[i], t = cfg[i + 1];
+        if (t == 4 && i + 9 <= total) {
+            cif = cfg[i + 2]; calt = cfg[i + 3]; ccls = cfg[i + 5]; in_ep = out_ep = 0;
+            int sub = cfg[i + 6], pr = cfg[i + 7];
+            if (!kind && ccls == 2 && sub == 6) { kind = 1; comm = cif; }
+            else if (!kind && ((ccls == 0xE0 && sub == 1 && pr == 3) || (ccls == 2 && sub == 2 && pr == 0xFF))) { kind = 2; comm = cif; }
+        } else if (t == 0x24 && kind == 1 && ccls == 2 && i + 4 <= total && cfg[i + 2] == 0x0F) macstr = cfg[i + 3];
+        else if (t == 5 && kind && ccls == 0x0A && data_if < 0 && i + 7 <= total && (cfg[i + 3] & 3) == 2) {
+            int mps = (cfg[i + 4] | (cfg[i + 5] << 8)) & 0x7FF, ea = cfg[i + 2] & 15;
+            if (cfg[i + 2] & 0x80) { in_ep = ea; in_mps = mps; } else { out_ep = ea; out_mps = mps; }
+            if (in_ep && out_ep) { data_if = cif; data_alt = calt; rx_ep = in_ep; tx_ep = out_ep; rx_mps = in_mps; tx_mps = out_mps; }
+        }
+        i += l;
+    }
+    if (!kind || data_if < 0 || rx_mps < 8 || tx_mps < 8) return 0;
+    int slot = d->slot, speed = d->speed;
+    /* endpoints */
+    un.rx_dci = rx_ep * 2 + 1; un.tx_dci = tx_ep * 2; un.rx_mps = rx_mps; un.tx_mps = tx_mps;
+    ring_init(&un.rxr); ring_init(&un.txr);
+    un.rxbuf = dma();
+    for (int i = 0; i < UN_NTX; i++) un.txbuf[i] = dma();
+    u32 *ic = d->inctx;
+    for (int k = 0; k < PAGE_SZ / 4; k++) ic[k] = 0;
+    int maxdci = un.rx_dci > un.tx_dci ? un.rx_dci : un.tx_dci;
+    ic[1] = 1u | (1u << un.rx_dci) | (1u << un.tx_dci);
+    fill_ep(ic + (un.rx_dci + 1) * ctxsz / 4, 6, rx_mps, 0, pa((void *)un.rxr.trb), rx_mps);
+    fill_ep(ic + (un.tx_dci + 1) * ctxsz / 4, 2, tx_mps, 0, pa((void *)un.txr.trb), tx_mps);
+    ic[ctxsz / 4 + 0] = ((u32)speed << 20) | ((u32)maxdci << 27);
+    ic[ctxsz / 4 + 1] = (u32)port << 16;
+    if (command((u32)pa(ic), (u32)(pa(ic) >> 32), 0, (12u << 10) | ((u32)slot << 24), NULL)) { kprintf("usb: port %d: network endpoints failed\n", port); return 0; }
+    int cr = ctl(d, 0x00, 9, (u16)cfgval, 0, 0, 0);
+    kprintf("usb: net: kind %d comm %d data %d alt %d in %d out %d mps %d/%d cfg %d setcfg=%d\n", kind, comm, data_if, data_alt, rx_ep, tx_ep, rx_mps, tx_mps, cfgval, cr);
+    if (data_alt) ctl(d, 0x01, 11, (u16)data_alt, (u16)data_if, 0, 0); /* SET_INTERFACE */
+    u8 mac[6] = {0x02, 0x54, 0x4B, 0x55, 0x53, 0x42};
+    if (kind == 1) {
+        if (macstr && ctl(d, 0x80, 6, (u16)(0x0300 | macstr), 0x0409, 64, 1) == 0 && ctlbuf[0] >= 26) {
+            u8 m2[6]; int ok = 1;
+            for (int i = 0; i < 6; i++) {
+                int h = hexv(ctlbuf[2 + i * 4]), lo = hexv(ctlbuf[4 + i * 4]);
+                if (h < 0 || lo < 0) ok = 0; else m2[i] = (u8)(h << 4 | lo);
+            }
+            if (ok) memcpy(mac, m2, 6);
+        }
+        ctl(d, 0x21, 0x43, 0x000E, (u16)comm, 0, 0); /* SET_ETHERNET_PACKET_FILTER: directed|broadcast|all-multicast */
+    } else if ((un_comm = comm, un_rndis_setup(d, mac))) { kprintf("usb: port %d: RNDIS initialisation failed\n", port); return 0; }
+    un.d = d; un.kind = kind; un.tx_head = un.tx_inflight = un.ka_pending = 0;
+    memcpy(un.nic.name, "usb0", 5); memcpy(un.nic.mac, mac, 6);
+    un.nic.link_up = un_link; un.nic.tx = un_tx; un.nic.poll = un_poll;
+    un.active = 1;
+    un_repost();
+    port_dev[port] = (int)(d - devs) + 1;
+    boot_ok("USB: port %d: network adapter (%s) %02x:%02x:%02x:%02x:%02x:%02x as usb0", port, kind == 1 ? "CDC-ECM" : "RNDIS",
+            mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    nic_offer(&un.nic);
+    return 1;
+}
+
+static void un_poll(void) {
+    if (un_poll_guard) return;
+    un_poll_guard = 1;
+    int found = 0; u32 c = 0, k = 0;
+    process_events(0, 0, &c, &k, &found);
+    un_poll_guard = 0;
+}
+
+static void un_gone(struct udev *d) {
+    if (!un.active || un.d != d) return;
+    un.active = 0;
+    nic_remove(&un.nic);
+}
+
+/* control traffic that must not happen inside event handling */
+static void un_deferred(void) {
+    if (un.active && un.ka_pending) {
+        un.ka_pending = 0;
+        u8 m[16]; memset(m, 0, sizeof m);
+        put32(m, 0x80000008); put32(m + 4, 16); put32(m + 8, un.ka_id);
+        for (int i = 0; i < 16; i++) ctlbuf[i] = m[i];
+        ctl(un.d, 0x21, 0, 0, 0, 16, 0);
+    }
+}
+#endif
+
 static void enumerate(int port) {
     u32 sc = rd32(op, 0x400 + 0x10 * (port - 1));
     if (!(sc & 1)) return;
@@ -368,6 +570,9 @@ static void enumerate(int port) {
     if (ctl(d, 0x80, 6, 0x0200, 0, (u16)total, 1)) return;
     u8 cfg[1024];
     for (int i = 0; i < total; i++) cfg[i] = ctlbuf[i];
+#if CONFIG_DRV_USB_NET
+    if (un_try(d, cfg, total, cfgval, port)) return;
+#endif
     /* find HID interfaces */
     int maxdci = 1;
     int cur_if = -1, cur_cls = 0, cur_sub = 0, cur_proto = 0, cur_rlen = 0;
@@ -442,6 +647,9 @@ static void disconnect(int port) {
     struct udev *d = &devs[di];
     if (!d->used) return;
     d->used = 0;
+#if CONFIG_DRV_USB_NET
+    un_gone(d);
+#endif
     command(0, 0, 0, (10u << 10) | ((u32)d->slot << 24), NULL);
     dcbaa[d->slot] = 0;
     rep_key = 0;
@@ -547,8 +755,18 @@ void usb_init(void) {
 void usb_poll(void) {
     if (!nports_found) return;
     int found = 0; u32 c = 0, k = 0;
+#if CONFIG_DRV_USB_NET
+    if (un_poll_guard) return;
+    un_poll_guard = 1;
+#endif
     process_events(0, 0, &c, &k, &found);
+#if CONFIG_DRV_USB_NET
+    un_poll_guard = 0;
+#endif
     if (port_change) { port_change = 0; scan_ports(); }
+#if CONFIG_DRV_USB_NET
+    un_deferred();
+#endif
     if (rep_key) {
         u64 now = uptime_us();
         if (now >= rep_next) { emit_key(rep_key, rep_mod); rep_next = now + 33000; }

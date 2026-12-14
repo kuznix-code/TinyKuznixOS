@@ -186,6 +186,20 @@ static int a_ifconfig(int c, char **v) {
     printf("lo: UP\n  inet 127.0.0.1  netmask 255.0.0.0\n");
     return 0;
 }
+/* dhcp: (re)configure the current NIC, e.g. after plugging in a phone with USB tethering (syscall 1011) */
+static int a_dhcp(int c, char **v) {
+    (void)c; (void)v;
+    long r = syscall(1011);
+    if (r != 0) { puts(errno == ENODEV ? "dhcp: no network interface (plug in a USB tethering phone or adapter first)" : "dhcp: failed"); return 1; }
+    struct net_info n;
+    if (syscall(1006, &n) != 0) return 1;
+    char dn[16]; unsigned d = n.dns ? n.dns : n.gw;
+    inet_ntop(AF_INET, &d, dn, sizeof dn);
+    FILE *f = fopen("/etc/resolv.conf", "w");
+    if (f) { fprintf(f, "nameserver %s\n", dn); fclose(f); }
+    char *av[] = {"ifconfig", NULL};
+    return a_ifconfig(1, av);
+}
 static int resolve(const char *host, struct in_addr *out) {
     struct addrinfo hints = {0}, *res;
     hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM;
@@ -298,7 +312,7 @@ static int a_nc(int c, char **v) {
 }
 
 static const struct { const char *n; int (*f)(int, char **); } T[] = {
-    {"ifconfig", a_ifconfig}, {"nslookup", a_nslookup}, {"ping", a_ping}, {"wget", a_wget}, {"nc", a_nc},
+    {"ifconfig", a_ifconfig}, {"dhcp", a_dhcp}, {"nslookup", a_nslookup}, {"ping", a_ping}, {"wget", a_wget}, {"nc", a_nc},
     {"cat", a_cat}, {"sum", a_sum}, {"echo", a_echo}, {"true", a_true}, {"false", a_false}, {"pwd", a_pwd}, {"mkdir", a_mkdir}, {"rmdir", a_rmdir}, {"rm", a_rm}, {"cp", a_cp}, {"mv", a_mv}, {"ln", a_ln},
     {"touch", a_touch}, {"uname", a_uname}, {"hostname", a_hostname}, {"whoami", a_whoami}, {"id", a_id}, {"sleep", a_sleep}, {"clear", a_clear}, {"sync", a_sync}, {"env", a_env}, {"kill", a_kill},
     {"uptime", a_uptime}, {"free", a_free}, {"df", a_df}, {"mount", a_mount}, {"ps", a_ps}, {"ls", a_ls}, {"head", a_head}, {"wc", a_wc}, {"grep", a_grep}, {"stat", a_stat}, {"date", a_date},

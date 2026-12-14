@@ -29,3 +29,8 @@ Next:
 - USB hubs, EHCI fallback, I2C-HID touchpads (needs ACPI), keyboard layouts.
 - SMP, copy-on-write fork, swap-less memory pressure handling.
 - Other architectures (arm64, riscv64): see PORTING.md.
+
+## USB tethering (0.2.0.beta1, amd64)
+CDC-ECM and RNDIS (Android "USB tethering", USB Ethernet dongles) via the xHCI driver; the adapter appears as `usb0`.
+Used at boot when no PCI NIC exists, or hot-plugged: run `dhcp` afterwards. Tested under QEMU (RNDIS: DHCP + ping); CDC-ECM and real phones are untested.
+Not supported: NCM, ipheth (iPhone), hubs, devices whose network function is not in the first configuration. Disable with `DRV_USB_NET=n` in `make menuconfig`.
