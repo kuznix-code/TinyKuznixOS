@@ -113,7 +113,7 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
 	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall)) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
-	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(CONFIG_DESK_WALLPAPER))),python3 tools/mkwall.py assets/wallpapers $(OUT)/stage/usr/share/wallpapers)
+	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(or $(CONFIG_DESK_WALLPAPER),y))),mkdir -p $(OUT)/stage/usr/share/wallpapers && cp assets/wallpapers/*.jpg $(OUT)/stage/usr/share/wallpapers/)
 	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
 	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
 	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release

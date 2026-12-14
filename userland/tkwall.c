@@ -1,6 +1,6 @@
 /* tkwall - desktop wallpaper / theme changer (desktop builds).
  *   tkwall list | set NAME | next | none | theme default|bfdi | apply
- * Wallpapers are /usr/share/wallpapers/NAME.tkw (see tools/mkwall.py). `apply` is run by tkinit once the desktop is up:
+ * Wallpapers are /usr/share/wallpapers/NAME.jpg (1920x1080 max, see tools/prepwall.py). `apply` is run by tkinit once the desktop is up:
  * it reads /etc/tkwall.conf (wallpaper=NAME, theme=default|bfdi); the default wallpaper is kuznix-banner, theme default. */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -10,20 +10,23 @@
 #include <string.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#include "third_party/stb_image.h"
 #define DIR_ "/usr/share/wallpapers"
 #define DEFAULT_WALL "kuznix-banner"
 
 static int set_wall(const char *name) {
-    char path[256]; snprintf(path, sizeof path, DIR_ "/%s.tkw", name);
-    FILE *f = fopen(path, "rb");
-    if (!f) { fprintf(stderr, "tkwall: no wallpaper '%s' (try: tkwall list)\n", name); return 1; }
-    uint32_t hd[3];
-    if (fread(hd, 4, 3, f) != 3 || memcmp(hd, "TKW1", 4) || !hd[1] || !hd[2] || hd[1] > 1920 || hd[2] > 1080) { fclose(f); fprintf(stderr, "tkwall: bad file\n"); return 1; }
-    size_t n = (size_t)hd[1] * hd[2];
-    uint32_t *px = malloc(n * 4);
-    if (!px || fread(px, 4, n, f) != n) { fclose(f); free(px); fprintf(stderr, "tkwall: read failed\n"); return 1; }
-    fclose(f);
-    long r = syscall(1009, (long)hd[1], (long)hd[2], px);
+    char path[256]; snprintf(path, sizeof path, DIR_ "/%s.jpg", name);
+    int w, h, ch;
+    unsigned char *rgb = stbi_load(path, &w, &h, &ch, 3);
+    if (!rgb) { fprintf(stderr, "tkwall: no wallpaper '%s' (try: tkwall list)\n", name); return 1; }
+    if (w > 1920 || h > 1080) { stbi_image_free(rgb); fprintf(stderr, "tkwall: image larger than 1920x1080\n"); return 1; }
+    uint32_t *px = malloc((size_t)w * h * 4);
+    if (!px) { stbi_image_free(rgb); fprintf(stderr, "tkwall: out of memory\n"); return 1; }
+    for (size_t i = 0, n = (size_t)w * h; i < n; i++) px[i] = (uint32_t)rgb[i * 3] << 16 | (uint32_t)rgb[i * 3 + 1] << 8 | rgb[i * 3 + 2];
+    stbi_image_free(rgb);
+    long r = syscall(1009, (long)w, (long)h, px);
     free(px);
     if (r) { fprintf(stderr, "tkwall: kernel refused (%ld) - desktop mode only?\n", r); return 1; }
     return 0;
@@ -39,7 +42,7 @@ static int list(char ***out) {
     static char *v[64]; int n = 0; struct dirent *e;
     while ((e = readdir(d)) && n < 64) {
         size_t l = strlen(e->d_name);
-        if (l > 4 && !strcmp(e->d_name + l - 4, ".tkw")) { v[n] = strndup(e->d_name, l - 4); n++; }
+        if (l > 4 && !strcmp(e->d_name + l - 4, ".jpg")) { v[n] = strndup(e->d_name, l - 4); n++; }
     }
     closedir(d); qsort(v, n, sizeof *v, cmp); *out = v; return n;
 }

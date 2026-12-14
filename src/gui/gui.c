@@ -52,7 +52,7 @@ static u32 C_TITLE_v(void) { return theme ? 0xfb8c00 : 0x2e6f9e; }
 #define C_BAR C_BAR_v()
 #define C_TITLE C_TITLE_v()
 #define C_DESKBG (theme ? 0x4fc3f7 : C_DESK)
-/* wallpaper: w*h 0x00RRGGBB pixels, nearest-neighbour scaled to the screen while painting */
+/* wallpaper: w*h 0x00RRGGBB pixels, scaled to cover the screen (aspect ratio kept, centre-cropped), nearest-neighbour, while painting */
 static u32 *wall;
 static int ww_, wh_;
 static void desk_rect(int x, int y, int w, int h) {
@@ -61,10 +61,13 @@ static void desk_rect(int x, int y, int w, int h) {
     if (y < 0) h += y, y = 0;
     if (x + w > W) w = W - x;
     if (y + h > H) h = H - y;
+    u64 vw = ww_, vh = wh_, ox = 0, oy = 0;
+    if ((u64)W * wh_ > (u64)H * ww_) { vh = (u64)H * ww_ / W; oy = (wh_ - vh) / 2; }
+    else { vw = (u64)W * wh_ / H; ox = (ww_ - vw) / 2; }
     for (int j = 0; j < h; j++) {
         u32 *p = fb + (u64)(y + j) * S + x;
-        const u32 *row = wall + (u64)(((u64)(y + j) * wh_) / H) * ww_;
-        for (int i = 0; i < w; i++) p[i] = cv(row[((u64)(x + i) * ww_) / W]);
+        const u32 *row = wall + (oy + (u64)(y + j) * vh / H) * ww_ + ox;
+        for (int i = 0; i < w; i++) p[i] = cv(row[(u64)(x + i) * vw / W]);
     }
 }
 int gfx_set_wallpaper(int w, int h, const u32 *px) {
