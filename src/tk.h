@@ -37,7 +37,7 @@ typedef long long s64;
 #ifndef CONFIG_DESK_BFDI_THEME
 #define CONFIG_DESK_BFDI_THEME 1
 #endif
-#define TK_VERSION "0.2.0.beta1"
+#define TK_VERSION "0.2.0.beta2"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -204,6 +204,7 @@ void boot_warn(const char *fmt, ...); /* "[ WARN ] ..." */
 #define PROT_WRITE 2
 #define PROT_EXEC 4
 #define MAP_SHARED 1
+#define MAP_DEVFB 0x40000000u /* vma flag: framebuffer pages */
 #define MAP_PRIVATE 2
 #define MAP_FIXED 0x10
 #define MAP_ANON 0x20
@@ -235,6 +236,7 @@ void mm_init(u64 base, u64 pages);
 void mm_add_region(u64 base, u64 pages);
 void *page_alloc_contig(u64 n);
 u64 mem_total_bytes(void); /* RAM the machine has (usable per firmware) */
+u64 mem_used_bytes(void);  /* RAM really in use by the OS: allocated frames + heap + kernel/initrd images */
 u64 mem_free_bytes(void);  /* RAM the kernel can still hand out (free frames + free kernel heap) */
 void *page_alloc(void); /* zeroed 4K frame */
 void page_free(void *p);
@@ -321,6 +323,23 @@ void poll_devices(void);
 /* optional firmware loader (src/core/firmware.c): 0 = ok, data is kmalloc'd; free with fw_release() */
 int fw_request(const char *name, const u8 **data, u64 *len);
 void fw_release(const u8 *data);
+s64 fb_ioctl(u64 req, u64 arg);
+u64 fb_phys(void);
+u64 fb_bytes(void);
+int evdev_grabbed(void);
+void evdev_open(void);
+void evdev_close(void);
+void evdev_key(u8 sc, int ext, int release);
+void evdev_ptr(int dx, int dy, int wheel, int buttons);
+struct file;
+s64 evdev_read(struct file *f, void *buf, u64 n);
+int evdev_poll(void);
+s64 evdev_ioctl(u64 req, u64 arg);
+void hda_init(void);
+int hda_present(void);
+void hda_poll(void);
+int hda_busy(void);
+s64 hda_play(const u8 *data, u64 len, u32 rate, u32 ch);
 void i2c_hid_init(u64 tsc_per_ms);
 void i2c_hid_poll(void);
 
@@ -338,6 +357,10 @@ void gfx_blit(int x, int y, int w, int h, const u32 *src);
 int gui_pending(void);
 void gui_start(void); /* desktop mode: leave the boot console and bring up the desktop (once init reached its target) */
 void gui_refresh(void);
+int gui_menu_set(const char *buf, int len);
+int gui_menu_poll(void);
+void gui_hold_set(int on);
+void gui_wheel(int d);
 void gui_mouse(int dx, int dy, int buttons);
 void gui_mouse_abs(int x, int y, int buttons);
 int gui_enabled(void);
@@ -345,6 +368,8 @@ int gui_enabled(void);
 static inline int gui_pending(void) { return 0; }
 static inline void gui_start(void) {}
 static inline void gui_refresh(void) {}
+static inline void gui_hold_set(int on) { (void)on; }
+static inline void gui_wheel(int d) { (void)d; }
 static inline void gui_mouse(int dx, int dy, int buttons) { (void)dx; (void)dy; (void)buttons; }
 static inline void gui_mouse_abs(int x, int y, int buttons) { (void)x; (void)y; (void)buttons; }
 static inline int gui_enabled(void) { return 0; }
@@ -380,7 +405,7 @@ int tty_getc_nb(void);
 #define AT_SYMLINK_FOLLOW 0x400
 #define AT_EMPTY_PATH 0x1000
 
-enum { IK_RAM, IK_DEVNULL, IK_DEVZERO, IK_DEVFULL, IK_DEVRANDOM, IK_DEVTTY, IK_FIFO, IK_PROC, IK_PROCDIR, IK_SYSDIR, IK_BLK };
+enum { IK_RAM, IK_DEVNULL, IK_DEVZERO, IK_DEVFULL, IK_DEVRANDOM, IK_DEVTTY, IK_FIFO, IK_PROC, IK_PROCDIR, IK_SYSDIR, IK_BLK, IK_DEVFB, IK_DEVEVENT };
 #define INO_TRANSIENT 1
 struct dent {
     struct dent *next;
@@ -476,6 +501,15 @@ int procfs_readdir(struct inode *dir, u64 idx, char *name, u64 *ino, int *type);
 s64 vfs_readlink(struct inode *i, char *buf, u64 n);
 
 struct file *file_new(int type, u32 flags);
+s64 unix_socket(u64 type, int nb, int cl);
+int unix_is(struct file *f);
+s64 unix_bind(struct file *f, u64 uaddr, u64 len);
+s64 unix_listen(struct file *f);
+s64 unix_connect(struct file *f, u64 uaddr, u64 len);
+s64 unix_accept(struct file *f, int flags4, int *cl);
+int unix_pending(struct file *f);
+s64 unix_name(struct file *f, u64 uaddr, u64 ulen, int peer);
+void unix_release(struct file *f);
 struct file *file_get(struct file *f);
 void file_put(struct file *f);
 s64 file_read(struct file *f, void *kbuf, u64 n);   /* kernel buffer; may block (returns -ERESTARTSYS on signal) */

@@ -152,7 +152,7 @@ static void power_off(void) {
 }
 static u64 g_el;
 static void kmain(void) {
-    puts_("\nTinyKuznixOS 0.2.0.beta1 - arm64 boot path (initial, server)\n");
+    puts_("\nTinyKuznixOS 0.2.0.beta2 - arm64 boot path (initial, server)\n");
     cnt_freq = 0; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(cnt_freq));
     if (!cnt_freq) cnt_freq = 62500000;
     ok("Serial: PL011 console"); puts_("         uart "); puth(uart_base); puts_(", running at EL"); putu(g_el); puts_("\n");

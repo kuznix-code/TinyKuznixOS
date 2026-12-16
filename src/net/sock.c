@@ -54,6 +54,7 @@ static s64 put_addr(u64 uaddr, u64 ulen, u32 ip, u16 port) {
 static s64 do_socket(u64 domain, u64 type, u64 proto) {
     int t = (int)(type & 0xF);
     int nb = (type & SOCK_NONBLOCK_) != 0, cl = (type & SOCK_CLOEXEC_) != 0;
+    if (domain == 1) return unix_socket(type, nb, cl);
     if (domain != AF_INET) return -EAFNOSUPPORT;
     int nt;
     if (t == 1) { nt = NS_STREAM; if (proto != 0 && proto != 6) return -EPROTONOSUPPORT; proto = 6; }
@@ -184,10 +185,33 @@ s64 sock_syscall(int nr, struct regs *r) {
     case 45: return do_recvfrom((int)A0, A1, A2, (int)A3, A4, A5);
     case 46: return do_sendmsg((int)A0, A1, (int)A2);
     case 47: return do_recvmsg((int)A0, A1, (int)A2);
-    case 299: case 307: return -ENOSYS;
+    case 299: case 307: { /* recvmmsg / sendmmsg: one message at a time (a recvmmsg returns after the first message that arrives) */
+        u32 vl = (u32)A2 > 64 ? 64 : (u32)A2; s64 n = 0;
+        for (u32 i = 0; i < vl; i++) {
+            s64 rv = nr == 307 ? do_sendmsg((int)A0, A1 + (u64)i * 64, (int)A3) : do_recvmsg((int)A0, A1 + (u64)i * 64, (int)A3 | (n ? 0x40 : 0));
+            if (rv < 0) return n ? n : rv;
+            u32 l = (u32)rv;
+            if (copy_to_user(A1 + (u64)i * 64 + 56, &l, 4)) return n ? n : -EFAULT;
+            n++;
+            if (nr == 299 && rv == 0) break;
+        }
+        return n;
+    }
     }
     s = fd_sock((int)A0, &f);
     if (!f) return -EBADF;
+    if (!s && f->type == FT_SOCK && f->priv) { /* AF_UNIX */
+        switch (nr) {
+        case 49: return unix_bind(f, A1, A2);
+        case 50: return unix_listen(f);
+        case 42: return unix_connect(f, A1, A2);
+        case 43: case 288: return unix_accept(f, nr == 288 ? (int)A3 : 0, NULL);
+        case 51: return unix_name(f, A1, A2, 0);
+        case 52: return unix_name(f, A1, A2, 1);
+        case 55: { u32 v = 0, l = 4; u8 cred[12] = {0}; if (A1 == 1 && A2 == 17) { cred[0] = 1; if (A3 && copy_to_user(A3, cred, 12)) return -EFAULT; l = 12; } else if (A3 && copy_to_user(A3, &v, 4)) return -EFAULT; return A4 ? copy_to_user(A4, &l, 4) : 0; }
+        case 48: case 54: return 0;
+        }
+    }
     if (!s) {
         if (f->type == FT_SOCK && (nr == 48 || nr == 54 || nr == 55)) return nr == 55 ? -ENOPROTOOPT : 0;
         return f->type == FT_SOCK ? -EOPNOTSUPP : -ENOTSOCK;

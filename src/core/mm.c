@@ -11,6 +11,7 @@
 #define P_USER 4ULL
 #define P_HUGE 0x80ULL
 #define P_ADDR 0x000FFFFFFFFFF000ULL
+#define P_DEV 0x200ULL   /* software bit: device memory (framebuffer), never freed or copied */
 
 /* ================= frame pool ================= */
 /* Frames come from a free list (pages that have been freed) or, when that is empty, from "untouched" regions that
@@ -188,10 +189,13 @@ void page_free(void *p) {
     nfree++;
 }
 u64 mm_free_pages(void) { return nfree; }
-u64 mem_total_bytes(void) {
-    u64 managed = ntotal * PAGE + heap_total_bytes;
-    return g_bi && g_bi->ram_bytes > managed ? g_bi->ram_bytes : managed;
-}
+/* Accounting: "total" is what the OS can use = frame pool + kernel heap + the images that were loaded into RAM (initrd, kernel);
+ * "used" = allocated frames + allocated heap + those images. Firmware-reserved RAM and holes are neither (like Linux' MemTotal),
+ * so used never includes memory the OS cannot hand out (this used to show ~900 MB "used" on machines with a lot of RAM). */
+#define KIMAGE_BYTES (2ULL << 20)
+static u64 image_bytes(void) { return KIMAGE_BYTES + (g_bi ? g_bi->initrd_size : 0); }
+u64 mem_total_bytes(void) { return ntotal * PAGE + heap_total_bytes + image_bytes(); }
+u64 mem_used_bytes(void) { return (ntotal - nfree) * PAGE + (heap_total_bytes - heap_free_bytes) + image_bytes(); }
 u64 mem_free_bytes(void) { return nfree * PAGE + heap_free_bytes; }
 u64 mm_total_pages(void) { return ntotal; }
 
@@ -325,7 +329,7 @@ static void free_pt_tree(u64 *pdpt) {
             if (!(pd[j] & P_PRESENT)) continue;
             u64 *pt = ptable(pd[j]);
             for (int k = 0; k < 512; k++)
-                if (pt[k] & P_PRESENT) page_free((void *)(pt[k] & P_ADDR));
+                if ((pt[k] & P_PRESENT) && !(pt[k] & P_DEV)) page_free((void *)(pt[k] & P_ADDR));
             page_free(pt);
         }
         page_free(pd);
@@ -342,7 +346,7 @@ static void mm_destroy(struct mm *m) {
             if (!(m->pd0[i] & P_PRESENT) || (m->pd0[i] & P_HUGE)) continue;
             u64 *pt = ptable(m->pd0[i]);
             for (int k = 0; k < 512; k++)
-                if (pt[k] & P_PRESENT) page_free((void *)(pt[k] & P_ADDR));
+                if ((pt[k] & P_PRESENT) && !(pt[k] & P_DEV)) page_free((void *)(pt[k] & P_ADDR));
             page_free(pt);
         }
     if (m->hi_pdpt) { free_pt_tree(m->hi_pdpt); page_free(m->hi_pdpt); }
@@ -453,7 +457,7 @@ static void unmap_pages(struct mm *m, u64 lo, u64 hi) {
     for (u64 va = lo; va < hi; va += PAGE) {
         u64 *pte = pte_get(m, va, 0);
         if (pte && (*pte & P_PRESENT)) {
-            page_free((void *)(*pte & P_ADDR));
+            if (!(*pte & P_DEV)) page_free((void *)(*pte & P_ADDR));
             *pte = 0;
             if (m->rss) m->rss--;
             invlpg(va);
@@ -469,7 +473,7 @@ void mm_zap(struct mm *m, u64 lo, u64 hi) {
         if (!v || v->ino || (v->flags & MAP_SHARED)) continue; /* only private anonymous memory is discarded */
         u64 *pte = pte_get(m, va, 0);
         if (pte && (*pte & P_PRESENT)) {
-            page_free((void *)(*pte & P_ADDR));
+            if (!(*pte & P_DEV)) page_free((void *)(*pte & P_ADDR));
             *pte = 0;
             if (m->rss) m->rss--;
             invlpg(va);
@@ -666,6 +670,12 @@ int mm_fault(struct mm *m, u64 va, u32 err) {
         if ((v->prot & PROT_WRITE) && !(*pte & P_WRITE)) { *pte |= P_WRITE; invlpg(va); return 0; }
         return (err & 2) && !(*pte & P_WRITE) ? -1 : 0;
     }
+    if (v->flags & MAP_DEVFB) { /* framebuffer: map the physical pages, uncached */
+        u64 page = va & ~(PAGE - 1), ph = fb_phys() + v->off + (page - v->start);
+        *pte = (ph & P_ADDR) | P_PRESENT | P_USER | P_WRITE | 0x18 | P_DEV;
+        invlpg(page);
+        return 0;
+    }
     u8 *pg = page_alloc();
     if (!pg) return -2;
     u64 page = va & ~(PAGE - 1);
@@ -691,7 +701,7 @@ struct mm *mm_fork(struct mm *old) {
         if (vma_insert_at(m, m->nvma, &v)) { mm_put(m); return NULL; }
         for (u64 va = v.start; va < v.end; va += PAGE) {
             u64 *spte = pte_get(old, va, 0);
-            if (!spte || !(*spte & P_PRESENT)) continue;
+            if (!spte || !(*spte & P_PRESENT) || (*spte & P_DEV)) continue;
             u64 *dpte = pte_get(m, va, 1);
             void *pg = dpte ? page_alloc() : NULL;
             if (!pg) { mm_put(m); return NULL; }

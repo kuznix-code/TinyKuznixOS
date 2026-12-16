@@ -474,6 +474,9 @@ void vfs_init(const u8 *initrd, u64 size) {
     vfs_mkdev("/dev/full", S_IFCHR | 0666, IK_DEVFULL, 0x0107);
     vfs_mkdev("/dev/random", S_IFCHR | 0666, IK_DEVRANDOM, 0x0108);
     vfs_mkdev("/dev/urandom", S_IFCHR | 0666, IK_DEVRANDOM, 0x0109);
+    vfs_mkdev("/dev/fb0", S_IFCHR | 0660, IK_DEVFB, 0x1D00);
+    vfs_mkdir(root, "/dev/input", 0755);
+    vfs_mkdev("/dev/input/event0", S_IFCHR | 0660, IK_DEVEVENT, 0x0D40);
     vfs_mkdev("/dev/tty", S_IFCHR | 0666, IK_DEVTTY, 0x0500);
     vfs_mkdev("/dev/console", S_IFCHR | 0600, IK_DEVTTY, 0x0501);
     vfs_mkdev("/dev/tty0", S_IFCHR | 0620, IK_DEVTTY, 0x0400);

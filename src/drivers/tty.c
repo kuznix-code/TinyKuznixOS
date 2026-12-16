@@ -222,9 +222,14 @@ s64 tty_ioctl(u64 req, u64 arg) {
     case 0x540A: case 0x5409: return 0; /* TCXONC, TCSBRK */
     case 0x5424: { u32 v = 0; return copy_to_user(arg, &v, 4); } /* TIOCGETD */
     case 0x4B3B: { u32 v = 0; return copy_to_user(arg, &v, 4); } /* KDGETMODE: KD_TEXT */
-    case 0x4B3A: case 0x4B44: case 0x4B45: return 0; /* KDSETMODE / KDSKBMODE */
+    case 0x4B3A: gui_hold_set(arg == 1); return 0;  /* KDSETMODE: KD_GRAPHICS (an X server) takes the screen away from the desktop, KD_TEXT gives it back */
+    case 0x4B44: case 0x4B45: return 0;            /* KDSKBMODE */
     case 0x4B46: { u32 v = 3; return copy_to_user(arg, &v, 4); } /* KDGKBMODE: unicode */
-    case 0x5600: case 0x5601: case 0x5602: case 0x5603: return -ENOTTY; /* VT_* */
+    case 0x5412: { u8 c; if (copy_from_user(&c, arg, 1)) return -EFAULT; tty_input(c); return 0; } /* TIOCSTI: tkapps types commands into the terminal */
+    case 0x5600: { u32 v = 1; return copy_to_user(arg, &v, 4); }          /* VT_OPENQRY: vt1 */
+    case 0x5601: { u8 m[8] = {0}; return copy_to_user(arg, m, 8); }        /* VT_GETMODE: VT_AUTO */
+    case 0x5602: case 0x5605: case 0x5606: case 0x5607: return 0;       /* VT_SETMODE / RELDISP / ACTIVATE / WAITACTIVE */
+    case 0x5603: { u16 m[3] = {1, 0, 2}; return copy_to_user(arg, m, 6); } /* VT_GETSTATE: vt1 active */
     }
     return -ENOTTY;
 }

@@ -119,6 +119,7 @@ static s64 do_openat(int dirfd, u64 upath, u64 flags, u64 mode) {
     }
     if (!f) { iput(ino); return -ENOMEM; }
     f->ino = ino; /* the file owns the lookup reference */
+    if (ino->kind == IK_DEVEVENT) evdev_open();
     int fd = fd_install(f, 0, (flags & O_CLOEXEC) != 0);
     if (fd < 0) { file_put(f); return fd; }
     return fd;
@@ -547,6 +548,8 @@ static s64 do_ioctl(int fd, u64 req, u64 arg) {
     if (req == 0x5451) { current->files->cloexec[fd] = 1; return 0; }
     if (req == 0x5450) { current->files->cloexec[fd] = 0; return 0; }
     if (f->type == FT_TTY) return tty_ioctl(req, arg);
+    if (f->type == FT_INODE && f->ino && f->ino->kind == IK_DEVFB) return fb_ioctl(req, arg);
+    if (f->type == FT_INODE && f->ino && f->ino->kind == IK_DEVEVENT) return evdev_ioctl(req, arg);
     if (f->type == FT_INODE && f->ino && f->ino->kind == IK_BLK) {
         u64 v;
         switch (req) {

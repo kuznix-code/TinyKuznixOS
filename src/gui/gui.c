@@ -1,13 +1,14 @@
-/* TinyKuznixOS - framebuffer console; with TK_DESKTOP=1 also a minimal desktop (top bar, draggable terminal window,
- * mouse cursor). Server builds compile with TK_DESKTOP=0 and contain none of the desktop code. */
+/* TinyKuznixOS - framebuffer console; with TK_DESKTOP=1 also a Windows 11 style desktop (taskbar, start menu with the installed
+ * applications, draggable terminal window, mouse cursor). Server builds compile with TK_DESKTOP=0 and contain none of it.
+ *
+ * Rendering never reads the framebuffer (it is uncached/write-combined on real hardware, reads are 10-50x slower than writes):
+ * terminal output only updates the character cells, and one flush() per write draws the cells that really changed. Moving the
+ * window draws it at its new place and repaints only the strips of wallpaper it uncovered. */
 #include "../tk.h"
 #include "../core/font_data.h"
 
 static u32 *fb;
 static int W, H, S, swap;
-#if TK_DESKTOP
-static int gui_on;
-#endif
 
 static u32 cv(u32 c) { return swap ? ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF) : c; }
 
@@ -41,53 +42,12 @@ static void text(int x, int y, const char *s, u32 fg, u32 bg) {
 
 static const u32 pal[16] = {0x101418, 0xcc3b3b, 0x3bb36b, 0xd0a93b, 0x3b78cc, 0xb04fc8, 0x3bb8c8, 0xd0d4d8,
                             0x5a6068, 0xff6b6b, 0x6bf0a0, 0xffd866, 0x6ba8ff, 0xe08aff, 0x6be8ff, 0xffffff};
-#if TK_DESKTOP
-#define C_DESK 0x1d3b53
-#define C_FRAME 0x0a141c
-#if TK_DESKTOP
-/* themes: 0 = default, 1 = BFDI (bright, cartoon-ish) */
-static int theme;
-static u32 C_BAR_v(void) { return theme ? 0x1565c0 : 0x0f1d29; }
-static u32 C_TITLE_v(void) { return theme ? 0xfb8c00 : 0x2e6f9e; }
-#define C_BAR C_BAR_v()
-#define C_TITLE C_TITLE_v()
-#define C_DESKBG (theme ? 0x4fc3f7 : C_DESK)
-/* wallpaper: w*h 0x00RRGGBB pixels, scaled to cover the screen (aspect ratio kept, centre-cropped), nearest-neighbour, while painting */
-static u32 *wall;
-static int ww_, wh_;
-static void desk_rect(int x, int y, int w, int h) {
-    if (!wall) { rect(x, y, w, h, C_DESKBG); return; }
-    if (x < 0) w += x, x = 0;
-    if (y < 0) h += y, y = 0;
-    if (x + w > W) w = W - x;
-    if (y + h > H) h = H - y;
-    u64 vw = ww_, vh = wh_, ox = 0, oy = 0;
-    if ((u64)W * wh_ > (u64)H * ww_) { vh = (u64)H * ww_ / W; oy = (wh_ - vh) / 2; }
-    else { vw = (u64)W * wh_ / H; ox = (ww_ - vw) / 2; }
-    for (int j = 0; j < h; j++) {
-        u32 *p = fb + (u64)(y + j) * S + x;
-        const u32 *row = wall + (oy + (u64)(y + j) * vh / H) * ww_ + ox;
-        for (int i = 0; i < w; i++) p[i] = cv(row[(u64)(x + i) * vw / W]);
-    }
-}
-int gfx_set_wallpaper(int w, int h, const u32 *px) {
-    if (w == 0) { u32 *o = wall; wall = NULL; if (o) kfree(o); return 0; }
-    if (w < 16 || h < 16 || w > 1920 || h > 1080) return -22;
-    u32 *n = kmalloc((u64)w * h * 4);
-    if (!n) return -12;
-    for (u64 i = 0; i < (u64)w * h; i++) n[i] = px[i];
-    u32 *o = wall; wall = n; ww_ = w; wh_ = h;
-    if (o) kfree(o);
-    return 0;
-}
-int gfx_set_theme(int t) { theme = (t && CONFIG_DESK_BFDI_THEME) ? 1 : 0; return 0; }
-#endif
-#endif
 
 /* ---- terminal state ---- */
 static int cols, rows, cx, cy, ox, oy; /* content origin in pixels */
-static u16 *cells;
-static u64 cells_cap;                  /* capacity of `cells` in entries */
+static u16 *cells, *shown;             /* shown[] = what is on the screen, flush() draws the difference */
+static u64 cells_cap;                  /* capacity of `cells` (and of `shown`) in entries */
+static int dlo, dhi = -1;              /* dirty row range */
 #if TK_DESKTOP
 static int gui_want;                   /* mode=desktop requested: the desktop comes up after boot (gui_start) */
 #endif
@@ -96,10 +56,127 @@ static int fgc = 7, bgc = 0, bold, rev, caret_on, cursor_vis = 1;
 static int esc_state, esc_np, esc_priv, esc_inter, esc_p[16], esc_str;
 static int rtop, rbot;                 /* scroll region (inclusive rows) */
 static int svx, svy, g0_gfx, utf_left, utf_cp;
+
+#if TK_DESKTOP
+static int gui_on, gui_hold, win_vis = 1, menu_open;
+#define TB_H 40      /* taskbar */
+#define TITLE_H 30   /* window title bar */
+#define MENU_MAX 64
+/* themes: 0 = Windows 11 (light, default), 1 = BFDI (never the default), 2 = classic dark, 3 = Windows 11 dark */
+struct theme { u32 desk, bar, bar_txt, bar_dim, title, title_txt, frame, menu, menu_txt, menu_hi, accent; };
+static const struct theme themes[4] = {
+    {0x2b6cb0, 0xe9edf3, 0x1b1b1b, 0x585858, 0xf3f3f3, 0x1b1b1b, 0xbfc5cc, 0xf6f8fb, 0x1b1b1b, 0xdce7f5, 0x0067c0},
+    {0x4fc3f7, 0x1565c0, 0xffffff, 0xcfe8ff, 0xfb8c00, 0xffffff, 0x0a141c, 0xfff3e0, 0x202020, 0xffcc80, 0xfb8c00},
+    {0x1d3b53, 0x0f1d29, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x2e6f9e},
+    {0x0b2a4a, 0x1c1c1c, 0xffffff, 0xa0a0a0, 0x202020, 0xffffff, 0x3a3a3a, 0x2b2b2b, 0xffffff, 0x3d3d3d, 0x60cdff},
+};
+static int theme;
+#define TH (themes[theme])
+/* wallpaper: w*h RGB565, scaled to cover the screen (aspect ratio kept, centre-cropped), nearest-neighbour while painting.
+ * 16 bits per pixel and a width/height cap keep it to ~2-4 MB; xmap[] makes the horizontal mapping a table lookup (no per-pixel divide). */
+static u16 *wall, *xmap;
+static int ww_, wh_;
+static u64 wv_w, wv_h, wv_ox, wv_oy;
+static inline u32 c565(u16 v) {
+    u32 r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
+    r = r << 3 | r >> 2; g = g << 2 | g >> 4; b = b << 3 | b >> 2;
+    return swap ? b << 16 | g << 8 | r : r << 16 | g << 8 | b;
+}
+static void desk_rect(int x, int y, int w, int h) {
+    if (x < 0) w += x, x = 0;
+    if (y < 0) h += y, y = 0;
+    if (x + w > W) w = W - x;
+    if (y + h > H) h = H - y;
+    if (w <= 0 || h <= 0) return;
+    if (!wall || !xmap) { rect(x, y, w, h, TH.desk); return; }
+    for (int j = 0; j < h; j++) {
+        u32 *p = fb + (u64)(y + j) * S + x;
+        const u16 *row = wall + (wv_oy + (u64)(y + j) * wv_h / H) * ww_;
+        const u16 *xm = xmap + x;
+        for (int i = 0; i < w; i++) p[i] = c565(row[xm[i]]);
+    }
+}
+static void wall_prep(void) {
+    if (!wall || !W) return;
+    if (!xmap) xmap = kmalloc((u64)W * 2);
+    if (!xmap) return;
+    wv_w = ww_; wv_h = wh_; wv_ox = wv_oy = 0;
+    if ((u64)W * wh_ > (u64)H * ww_) { wv_h = (u64)H * ww_ / W; wv_oy = (wh_ - wv_h) / 2; }
+    else { wv_w = (u64)W * wh_ / H; wv_ox = (ww_ - wv_w) / 2; }
+    for (int x = 0; x < W; x++) xmap[x] = (u16)(wv_ox + (u64)x * wv_w / W);
+}
+int gfx_set_wallpaper(int w, int h, const u32 *px) {
+    if (w == 0) { u16 *o = wall; wall = NULL; if (o) kfree(o); return 0; }
+    if (w < 16 || h < 16 || w > 1920 || h > 1080) return -22;
+    u16 *n = kmalloc((u64)w * h * 2);
+    if (!n) return -12;
+    for (u64 i = 0, e = (u64)w * h; i < e; i++) {
+        u32 p = px[i];
+        n[i] = (u16)(((p >> 19) & 31) << 11 | ((p >> 10) & 63) << 5 | ((p >> 3) & 31));
+    }
+    u16 *o = wall; wall = n; ww_ = w; wh_ = h;
+    wall_prep();
+    if (o) kfree(o);
+    return 0;
+}
+int gfx_set_theme(int t) {
+    if (t == 1 && !CONFIG_DESK_BFDI_THEME) t = 0;
+    if ((t == 0 || t == 3) && !CONFIG_DESK_WIN11_THEME) t = 2;
+    theme = (t >= 0 && t <= 3) ? t : 0;
+    return 0;
+}
+/* ---- start menu entries (supplied by the userland launcher `tkapps`, which parses the .desktop files) ---- */
+static char mname[MENU_MAX][40];
+static int mcnt, mscroll, mhover = -1, msel = -1;
+int gui_menu_set(const char *buf, int len) { /* buf: NUL separated names */
+    mcnt = 0;
+    for (int i = 0; i < len && mcnt < MENU_MAX;) {
+        int n = (int)strlen(buf + i);
+        if (n > 39) n = 39;
+        memcpy(mname[mcnt], buf + i, (u64)n);
+        mname[mcnt][n] = 0;
+        mcnt++;
+        i += (int)strlen(buf + i) + 1;
+    }
+    mscroll = 0;
+    return mcnt;
+}
+int gui_menu_poll(void) { int s = msel; msel = -1; return s; }
+#endif
+
+static int can_draw(void);
+static void cell_draw(int c, int r) {
+    int i = r * cols + c;
+    u16 v = cells[i];
+    shown[i] = v;
+    glyph(ox + c * 8, oy + r * 16, v & 0xFF, pal[(v >> 8) & 15], pal[(v >> 12) & 15]);
+}
+static void mark(int r0, int r1) { if (r0 < dlo) dlo = r0; if (r1 > dhi) dhi = r1; }
+static void flush(void) { /* draw the cells that differ from the screen, once per write */
+    if (dhi < dlo || !cells) { dlo = rows; dhi = -1; return; }
+    if (can_draw())
+        for (int r = dlo; r <= dhi && r < rows; r++)
+            for (int c = 0; c < cols; c++)
+                if (cells[r * cols + c] != shown[r * cols + c]) cell_draw(c, r);
+    dlo = rows; dhi = -1;
+}
+static void caret(int on) {
+    if (!cells || !can_draw()) return;
+    int x = cx >= cols ? cols - 1 : cx;
+    u16 v = cells[cy * cols + x];
+    if (!on) { cell_draw(x, cy); return; }
+    if (!cursor_vis) return;
+    glyph(ox + x * 8, oy + cy * 16, v & 0xFF, pal[(v >> 12) & 15], pal[(v >> 8) & 15]);
+}
+static void cells_draw_all(void) {
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++) cell_draw(c, r);
+}
+
 #if TK_DESKTOP
 static int wx, wy, ww, wh;
-static int mx, my, mshown, drag, dgx, dgy, pbtn;
-
+static int mx, my, mshown, drag, dgx, dgy, pbtn, drag_pend;
+static u64 drag_ms;
 static u32 mbg[12 * 16];
 static const u16 arrow[16] = {0x8000, 0xC000, 0xE000, 0xF000, 0xF800, 0xFC00, 0xFE00, 0xFF00,
                               0xFF80, 0xFFC0, 0xFC00, 0xDE00, 0x1E00, 0x0F00, 0x0F00, 0x0000};
@@ -114,7 +191,7 @@ static void mouse_hide(void) {
     mshown = 0;
 }
 static void mouse_show(void) {
-    if (!gui_on || mshown) return;
+    if (!gui_on || mshown || gui_hold) return;
     u32 b = cv(0x000000), w = cv(0xFFFFFF);
     for (int j = 0; j < 16; j++)
         for (int i = 0; i < 12; i++) {
@@ -125,73 +202,121 @@ static void mouse_show(void) {
         }
     mshown = 1;
 }
-#else
-#define mouse_hide() ((void)0)
-#define mouse_show() ((void)0)
-#endif
+static int can_draw(void) { return !gui_on || (win_vis && !gui_hold && !menu_open); }
 
-static void cell_draw(int c, int r) {
-    u16 v = cells[r * cols + c];
-    glyph(ox + c * 8, oy + r * 16, v & 0xFF, pal[(v >> 8) & 15], pal[(v >> 12) & 15]);
+/* rounded corner (radius 8): restore the wallpaper in the pixels outside the arc */
+static const u8 corner[8] = {5, 3, 2, 1, 1, 0, 0, 0};
+static void round_rect_corners(int x, int y, int w, int h) {
+    for (int i = 0; i < 8; i++) {
+        int k = corner[i];
+        if (!k) continue;
+        desk_rect(x, y + i, k, 1); desk_rect(x + w - k, y + i, k, 1);
+        desk_rect(x, y + h - 1 - i, k, 1); desk_rect(x + w - k, y + h - 1 - i, k, 1);
+    }
 }
-static void caret(int on) {
-    if (!cells) return;
-    int x = cx >= cols ? cols - 1 : cx;
-    u16 v = cells[cy * cols + x];
-    if (!on) { cell_draw(x, cy); return; }
-    if (!cursor_vis) return;
-    glyph(ox + x * 8, oy + cy * 16, v & 0xFF, pal[(v >> 12) & 15], pal[(v >> 8) & 15]);
-}
-static void cells_draw_all(void) {
-    for (int r = 0; r < rows; r++)
-        for (int c = 0; c < cols; c++) cell_draw(c, r);
-}
-
-#if TK_DESKTOP
 static void bar_draw(void) {
     if (!gui_on) return;
-    rect(0, 0, W, 24, C_BAR);
-    text(10, 4, TK_NAME " " TK_VERSION, 0xffffff, C_BAR);
+    const struct theme *t = &TH;
+    int by = H - TB_H;
+    rect(0, by, W, TB_H, t->bar);
+    rect(0, by, W, 1, t->frame);
+    text(12, by + 12, TK_NAME " " TK_VERSION, t->bar_dim, t->bar);
+    int sx = W / 2 - 44, tx = sx + 44;
+    if (menu_open) rect(sx - 2, by + 3, 36, 34, t->menu_hi);
+    for (int i = 0; i < 4; i++) rect(sx + 5 + (i & 1) * 11, by + 8 + (i >> 1) * 11, 10, 10, t->accent); /* Windows logo */
+    if (win_vis) rect(tx - 2, by + 3, 36, 34, t->menu_hi);
+    rect(tx + 4, by + 9, 24, 20, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
+    text(tx + 6, by + 11, ">_", 0xffffff, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
+    rect(tx + (win_vis ? 8 : 12), by + 35, win_vis ? 16 : 8, 3, t->accent);
     char b[64];
     u64 s = uptime_ms() / 1000;
-    u64 mt = mem_total_bytes() >> 20, mf = mem_free_bytes() >> 20;
-    ksnprintf(b, sizeof b, "up %02d:%02d  RAM %d used / %d MB (%d free)", (int)(s / 60 % 100), (int)(s % 60),
-              (int)(mt - mf), (int)mt, (int)mf);
-    text(W - 10 - (int)strlen(b) * 8, 4, b, 0xa8c8e0, C_BAR);
+    ksnprintf(b, sizeof b, "RAM %d MB  up %02d:%02d", (int)(mem_used_bytes() >> 20), (int)(s / 60 % 100), (int)(s % 60));
+    text(W - 12 - (int)strlen(b) * 8, by + 12, b, t->bar_txt, t->bar);
 }
-
 static void window_draw(void) {
     if (!gui_on) { cells_draw_all(); return; }
-    rect(wx, wy, ww, wh, C_FRAME);
-    rect(wx + 1, wy + 1, ww - 2, 20, C_TITLE);
-    text(wx + 10, wy + 3, "tksh - " TK_NAME, 0xffffff, C_TITLE);
-    rect(wx + ww - 20, wy + 6, 10, 10, 0xd05050);
-    rect(wx + ww - 36, wy + 6, 10, 10, 0xd0b050);
-    rect(wx + 1, wy + 22, ww - 2, wh - 23, pal[0]);
+    if (!win_vis) return;
+    const struct theme *t = &TH;
+    rect(wx, wy, ww, wh, t->frame);
+    rect(wx + 1, wy + 1, ww - 2, TITLE_H - 1, t->title);
+    rect(wx + 8, wy + 8, 14, 14, 0x1f1f1f);
+    text(wx + 10, wy + 7, ">", 0x6bf0a0, 0x1f1f1f);
+    text(wx + 30, wy + 7, "tksh - " TK_NAME, t->title_txt, t->title);
+    rect(wx + ww - 100, wy + 14, 10, 1, t->title_txt);                           /* minimise */
+    rect(wx + ww - 64, wy + 9, 10, 10, t->title_txt); rect(wx + ww - 63, wy + 10, 8, 8, t->title); /* maximise (look only) */
+    for (int i = 0; i < 10; i++) { rect(wx + ww - 28 + i, wy + 9 + i, 1, 1, t->title_txt); rect(wx + ww - 19 - i, wy + 9 + i, 1, 1, t->title_txt); } /* close */
+    rect(wx + 1, wy + TITLE_H, ww - 2, wh - TITLE_H - 1, pal[0]);
+    round_rect_corners(wx, wy, ww, wh);
     cells_draw_all();
 }
-
+/* ---- start menu ---- */
+#define MENU_W 380
+#define MENU_ROW 34
+static void menu_geom(int *x, int *y, int *w, int *h, int *rows_vis) {
+    *w = MENU_W; *x = (W - *w) / 2;
+    int avail = H - TB_H - 16 - 8;
+    int hh = 40 + mcnt * MENU_ROW + 56;
+    if (hh > avail) hh = avail;
+    if (hh < 200) hh = 200;
+    *h = hh; *y = H - TB_H - 8 - hh;
+    *rows_vis = (hh - 40 - 56) / MENU_ROW;
+}
+static void menu_draw(void) {
+    if (!menu_open) return;
+    const struct theme *t = &TH;
+    int x, y, w, h, rv;
+    menu_geom(&x, &y, &w, &h, &rv);
+    rect(x, y, w, h, t->frame);
+    rect(x + 1, y + 1, w - 2, h - 2, t->menu);
+    text(x + 20, y + 12, "Applications", t->menu_txt, t->menu);
+    if (!mcnt) text(x + 20, y + 52, "No applications found", t->menu_txt, t->menu);
+    for (int i = 0; i < rv && mscroll + i < mcnt; i++) {
+        int k = mscroll + i, ry = y + 40 + i * MENU_ROW;
+        u32 bg = k == mhover ? t->menu_hi : t->menu;
+        rect(x + 8, ry, w - 16, MENU_ROW - 2, bg);
+        u32 h2 = 0; for (const char *c = mname[k]; *c; c++) h2 = h2 * 31 + (u8)*c;
+        static const u32 tile[6] = {0x0067c0, 0xc0392b, 0x2e8b57, 0x8e44ad, 0xd68910, 0x16a085};
+        rect(x + 16, ry + 5, 22, 22, tile[h2 % 6]);
+        char l[2] = {mname[k][0] >= 'a' && mname[k][0] <= 'z' ? (char)(mname[k][0] - 32) : mname[k][0], 0};
+        text(x + 23, ry + 7, l, 0xffffff, tile[h2 % 6]);
+        text(x + 48, ry + 8, mname[k], t->menu_txt, bg);
+    }
+    if (mcnt > rv) { /* scroll hint */
+        text(x + w - 28, y + 12, mscroll > 0 ? "^" : " ", t->menu_txt, t->menu);
+        text(x + w - 28, y + h - 76, mscroll + rv < mcnt ? "v" : " ", t->menu_txt, t->menu);
+    }
+    rect(x + 1, y + h - 52, w - 2, 1, t->frame);
+    text(x + 20, y + h - 34, "root", t->menu_txt, t->menu);
+    rect(x + w - 190, y + h - 42, 82, 30, t->menu_hi); text(x + w - 182, y + h - 34, "Restart", t->menu_txt, t->menu_hi);
+    rect(x + w - 100, y + h - 42, 90, 30, t->menu_hi); text(x + w - 92, y + h - 34, "Shut down", t->menu_txt, t->menu_hi);
+}
 static void desktop_draw(void) {
     if (gui_on) desk_rect(0, 0, W, H);
     bar_draw();
     window_draw();
+    menu_draw();
 }
-
 static void place_window(int nx, int ny) {
+    int maxy = H - TB_H - wh, maxx = W - ww;
+    if (ny > maxy) ny = maxy;
+    if (nx > maxx) nx = maxx;
+    if (nx < 0) nx = 0;
+    if (ny < 0) ny = 0;
     wx = nx; wy = ny;
-    ox = wx + 5; oy = wy + 26;
+    ox = wx + 5; oy = wy + TITLE_H;
 }
 #else
+static int can_draw(void) { return 1; }
+#define mouse_hide() ((void)0)
+#define mouse_show() ((void)0)
 static void desktop_draw(void) { cells_draw_all(); }
 #endif
-
 static void term_reset(void) {
     fgc = 7; bgc = 0; bold = rev = 0; cursor_vis = 1;
     esc_state = 0; esc_str = 0; g0_gfx = 0; utf_left = 0;
     rtop = 0; rbot = rows - 1;
     cx = cy = svx = svy = 0;
 }
-
 /* console geometry: the whole screen (boot console, server mode) */
 static void geometry_console(void) {
     cols = W / 8; rows = H / 16; ox = oy = 0;
@@ -200,13 +325,12 @@ static void geometry_console(void) {
 /* desktop geometry: a window with an 80x30 terminal */
 static void geometry_desktop(void) {
     cols = (W - 40) / 8; if (cols > 80) cols = 80;
-    rows = (H - 24 - 60) / 16; if (rows > 30) rows = 30;
-    ww = cols * 8 + 10; wh = rows * 16 + 31;
-    place_window((W - ww) / 2, 24 + (H - 24 - wh) / 2);
+    rows = (H - TB_H - TITLE_H - 40) / 16; if (rows > 30) rows = 30;
+    ww = cols * 8 + 10; wh = rows * 16 + TITLE_H + 6;
+    place_window((W - ww) / 2, (H - TB_H - wh) / 2);
     mx = W / 2; my = H / 2;
 }
 #endif
-
 /* The machine always boots into the full-screen text console, so the boot log looks the same in server and desktop
  * mode. With mode=desktop, init calls gui_start() once it has reached its final target and the desktop replaces it. */
 void gui_init(struct bootinfo *bi, int gui) {
@@ -220,18 +344,18 @@ void gui_init(struct bootinfo *bi, int gui) {
 #endif
     if (!fb || !W) { cells = NULL; return; }
     geometry_console();
-    u64 need = (u64)cols * rows * 2;
-    if (need < 80 * 30 * 2) need = 80 * 30 * 2;
-    cells = page_alloc_contig((need + 4095) / 4096);
+    u64 need = (u64)cols * rows;
+    if (need < 80 * 30) need = 80 * 30;
+    cells = page_alloc_contig((need * 4 + 4095) / 4096);
     if (!cells) return;
-    cells_cap = need / 2;
+    cells_cap = need;
+    shown = cells + need;
     term_reset();
     for (int i = 0; i < cols * rows; i++) cells[i] = ' ' | (7 << 8);
     rect(0, 0, W, H, pal[0]);
     desktop_draw();
     caret(1); caret_on = 1;
 }
-
 #if TK_DESKTOP
 void gui_start(void) {
     if (!gui_want || gui_on || !cells) return;
@@ -240,22 +364,22 @@ void gui_start(void) {
     geometry_desktop();
     term_reset();
     for (int i = 0; i < cols * rows; i++) cells[i] = ' ' | (7 << 8);
+    dlo = rows; dhi = -1;
     desktop_draw();
     caret(1);
     mouse_show();
 }
 #endif
-
 /* ---------------- terminal emulation (VT100/ECMA-48 subset that TERM=linux and xterm programs use) ---------------- */
 static u16 blank(void) { return (u16)(' ' | (fgc << 8) | (bgc << 12)); }
 static void row_clear(int r, int c0, int c1) { /* [c0, c1) */
     if (c0 < 0) c0 = 0;
     if (c1 > cols) c1 = cols;
-    for (int c = c0; c < c1; c++) { cells[r * cols + c] = blank(); cell_draw(c, r); }
+    for (int c = c0; c < c1; c++) cells[r * cols + c] = blank();
+    mark(r, r);
 }
-static void row_redraw(int r) { for (int c = 0; c < cols; c++) cell_draw(c, r); }
-
-/* scroll rows [t, b] up by n lines (n > 0) or down (n < 0) */
+static void row_redraw(int r) { mark(r, r); }
+/* scroll rows [t, b] up by n lines (n > 0) or down (n < 0); only the cells change here, flush() draws them */
 static void region_scroll(int t, int b, int n) {
     int h = b - t + 1;
     if (h <= 0 || n == 0) return;
@@ -264,20 +388,11 @@ static void region_scroll(int t, int b, int n) {
     if (k < h) {
         if (n > 0) memmove(cells + t * cols, cells + (t + k) * cols, (u64)cols * (h - k) * 2);
         else memmove(cells + (t + k) * cols, cells + t * cols, (u64)cols * (h - k) * 2);
-        int src = n > 0 ? t + k : t, dst = n > 0 ? t : t + k;
-        int lines = (h - k) * 16;
-        if (n > 0) {
-            for (int y = 0; y < lines; y++)
-                memcpy(fb + (u64)(oy + dst * 16 + y) * S + ox, fb + (u64)(oy + src * 16 + y) * S + ox, (u64)cols * 8 * 4);
-        } else {
-            for (int y = lines - 1; y >= 0; y--)
-                memcpy(fb + (u64)(oy + dst * 16 + y) * S + ox, fb + (u64)(oy + src * 16 + y) * S + ox, (u64)cols * 8 * 4);
-        }
     }
     int c0 = n > 0 ? b - k + 1 : t, c1 = n > 0 ? b + 1 : t + k;
     for (int r = c0; r < c1; r++) row_clear(r, 0, cols);
+    mark(t, b);
 }
-
 static void linefeed(void) {
     if (cy == rbot) region_scroll(rtop, rbot, 1);
     else if (cy < rows - 1) cy++;
@@ -318,7 +433,7 @@ static void put_cell(int c) {
     int f = (bold && fgc < 8) ? fgc + 8 : fgc, b = bgc;
     if (rev) { int t = f; f = b; b = t; }
     cells[cy * cols + cx] = (u16)(c | (f << 8) | (b << 12));
-    cell_draw(cx, cy);
+    mark(cy, cy);
     cx++;
 }
 
@@ -521,6 +636,7 @@ void term_write(const char *s, int n) {
         default: esc_state = 0;
         }
     }
+    flush();
     caret(1);
     mouse_show();
 }
@@ -540,8 +656,73 @@ void term_write_nl(const char *s, int n) {
 void term_size(int *c, int *r) { *c = cols; *r = rows; }
 
 #if TK_DESKTOP
+static void expose(int x, int y, int w, int h, int nx, int ny) { /* repaint what a window moved from (x,y) to (nx,ny) uncovered */
+    int top = ny - y; if (top > h) top = h;
+    if (top > 0) desk_rect(x, y, w, top);
+    if (ny + h < y + h) { int sy = ny + h > y ? ny + h : y; desk_rect(x, sy, w, y + h - sy); }
+    int y0 = y > ny ? y : ny, y1 = y + h < ny + h ? y + h : ny + h;
+    if (y1 > y0) {
+        if (nx > x) desk_rect(x, y0, nx - x > w ? w : nx - x, y1 - y0);
+        if (nx + w < x + w) { int sx = nx + w > x ? nx + w : x; desk_rect(sx, y0, x + w - sx, y1 - y0); }
+    }
+}
+static int drag_tx, drag_ty;
+static void drag_apply(void) {
+    drag_pend = 0;
+    int ox0 = wx, oy0 = wy;
+    mouse_hide();
+    place_window(drag_tx, drag_ty);
+    if (wx != ox0 || wy != oy0) {
+        window_draw();                       /* the window at its new place first ... */
+        expose(ox0, oy0, ww, wh, wx, wy);    /* ... then only the wallpaper strips it uncovered (nothing is repainted twice) */
+        caret(1);
+    }
+    mouse_show();
+    drag_ms = uptime_ms();
+}
+static void menu_close(void) { menu_open = 0; mhover = -1; desktop_draw(); dlo = rows; dhi = -1; caret(1); }
+static void menu_toggle(void) {
+    if (menu_open) { menu_close(); return; }
+    menu_open = 1; mhover = -1;
+    bar_draw();
+    menu_draw();
+}
+static void click(int x, int y) {
+    int sx = W / 2 - 44, tx = sx + 44, by = H - TB_H;
+    if (menu_open) {
+        int mxx, myy, mw, mh, rv;
+        menu_geom(&mxx, &myy, &mw, &mh, &rv);
+        if (x >= mxx && x < mxx + mw && y >= myy && y < myy + mh) {
+            int sel = -1;
+            if (y >= myy + mh - 42 && y < myy + mh - 12) {
+                if (x >= mxx + mw - 190 && x < mxx + mw - 108) sel = 1001;       /* restart */
+                else if (x >= mxx + mw - 100 && x < mxx + mw - 10) sel = 1000;   /* shut down */
+            } else if (y >= myy + 40 && y < myy + 40 + rv * MENU_ROW) {
+                int k = mscroll + (y - myy - 40) / MENU_ROW;
+                if (k < mcnt) sel = k;
+            }
+            if (sel >= 0) { msel = sel; menu_close(); }
+            return;
+        }
+        menu_close();
+        if (y >= by && x >= sx - 2 && x < sx + 34) return; /* a click on the start button just closes the menu */
+    }
+    if (y >= by) {
+        if (x >= sx - 2 && x < sx + 34) menu_toggle();
+        else if (x >= tx - 2 && x < tx + 34) {
+            win_vis = !win_vis;
+            desktop_draw();
+            if (win_vis) caret(1);
+        }
+        return;
+    }
+    if (win_vis && x >= wx && x < wx + ww && y >= wy && y < wy + TITLE_H) {
+        if (x >= wx + ww - 36 || (x >= wx + ww - 108 && x < wx + ww - 72)) { win_vis = 0; desktop_draw(); return; } /* close / minimise */
+        drag = 1; dgx = x - wx; dgy = y - wy;
+    }
+}
 void gui_mouse(int dx, int dy, int btn) {
-    if (!gui_on || !cells) return;
+    if (!gui_on || !cells || gui_hold) return;
     int nmx = mx + dx, nmy = my + dy;
     if (nmx < 0) nmx = 0;
     if (nmy < 0) nmy = 0;
@@ -551,32 +732,47 @@ void gui_mouse(int dx, int dy, int btn) {
     pbtn = btn;
     mouse_hide();
     mx = nmx; my = nmy;
-    if (down && mx >= wx && mx < wx + ww && my >= wy && my < wy + 22) drag = 1, dgx = mx - wx, dgy = my - wy;
-    if (!(btn & 1)) drag = 0;
+    if (down) click(mx, my);
+    if (menu_open) { /* hover highlight */
+        int xx, yy, w, h, rv;
+        menu_geom(&xx, &yy, &w, &h, &rv);
+        int k = -1;
+        if (mx >= xx && mx < xx + w && my >= yy + 40 && my < yy + 40 + rv * MENU_ROW) k = mscroll + (my - yy - 40) / MENU_ROW;
+        if (k >= mcnt) k = -1;
+        if (k != mhover) { mhover = k; menu_draw(); }
+    }
+    if (!(btn & 1)) { if (drag && drag_pend) drag_apply(); drag = 0; }
     if (drag) {
-        int nx = mx - dgx, ny = my - dgy;
-        if (ny < 24) ny = 24;
-        if (nx != wx || ny != wy) {
-            desk_rect(wx, wy, ww, wh);
-            place_window(nx, ny);
-            window_draw();
-            caret(1);
-        }
+        drag_tx = mx - dgx; drag_ty = my - dgy;
+        if (drag_tx != wx || drag_ty != wy) { drag_pend = 1; if (uptime_ms() - drag_ms >= 12) drag_apply(); }
     }
     mouse_show();
 }
-
+void gui_wheel(int d) {
+    if (!gui_on || !menu_open || !d) return;
+    int xx, yy, w, h, rv;
+    menu_geom(&xx, &yy, &w, &h, &rv);
+    int ns = mscroll + (d < 0 ? 1 : -1);
+    if (ns < 0 || ns + rv > mcnt) return;
+    mouse_hide(); mscroll = ns; menu_draw(); mouse_show();
+}
 void gui_mouse_abs(int x, int y, int btn) {
     if (!gui_on || !cells) return;
     gui_mouse(x - mx, y - my, btn);
 }
 int gui_enabled(void) { return gui_on; }
 int gui_pending(void) { return gui_want && !gui_on && cells != NULL; }
+void gui_hold_set(int on) { /* a Linux GUI program (X server) owns the screen: stop drawing; release = repaint */
+    if (!gui_on) return;
+    if (on) { gui_hold = 1; mouse_hide(); return; }
+    if (gui_hold) { gui_hold = 0; gui_refresh(); }
+}
 
 static u64 last_bar;
 void gui_idle(void) {
     input_poll();
-    if (!gui_on || !cells) return;
+    if (!gui_on || !cells || gui_hold) return;
+    if (drag_pend) drag_apply();
     u64 s = uptime_ms() / 1000;
     if (s != last_bar) {
         last_bar = s;
@@ -612,6 +808,7 @@ void gui_refresh(void) {
     if (!cells) return;
     mshown = 0;
     desktop_draw();
+    dlo = rows; dhi = -1;
     caret(1);
     mouse_show();
 }

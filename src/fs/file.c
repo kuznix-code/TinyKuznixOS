@@ -49,6 +49,7 @@ void file_put(struct file *f) {
         }
         wake_chan(&io_event);
     } else if (f->type == FT_SOCK) {
+        unix_release(f);
         if (f->pipe) { f->pipe->readers--; }
         if (f->peer) {
             f->peer->pipe->writers--;
@@ -58,6 +59,7 @@ void file_put(struct file *f) {
         wake_chan(&io_event);
     }
     if (f->type == FT_NET) { ns_close(f->priv); wake_chan(&io_event); }
+    if (f->ino && f->ino->kind == IK_DEVEVENT) evdev_close();
     if (f->ino) iput(f->ino);
     kfree(f->buf);
     kfree(f);
@@ -154,6 +156,8 @@ s64 file_read(struct file *f, void *kbuf, u64 n) {
     case IK_DEVZERO: case IK_DEVFULL: memset(kbuf, 0, n); return (s64)n;
     case IK_DEVRANDOM: for (u64 k = 0; k < n; k++) ((u8 *)kbuf)[k] = (u8)(tk_rand() >> 24); return (s64)n;
     case IK_DEVTTY: return tty_read(f, kbuf, n);
+    case IK_DEVEVENT: return evdev_read(f, kbuf, n);
+    case IK_DEVFB: return 0;
     case IK_PROC: case IK_PROCDIR:
         if ((i->mode & S_IFMT) == S_IFDIR) return -EISDIR;
         if (f->pos >= f->blen) return 0;
@@ -194,6 +198,7 @@ s64 file_write(struct file *f, const void *kbuf, u64 n) {
     case IK_DEVNULL: case IK_DEVZERO: case IK_DEVRANDOM: return (s64)n;
     case IK_DEVFULL: return -ENOSPC;
     case IK_DEVTTY: return tty_write(kbuf, n);
+    case IK_DEVFB: return (s64)n; /* the framebuffer is used through mmap */
     case IK_PROC: case IK_PROCDIR: return -EACCES;
     case IK_BLK: { s64 r = blk_rw(i, f->pos, (void *)kbuf, n, 1); if (r > 0) f->pos += (u64)r; return r; }
     }
@@ -217,8 +222,9 @@ int file_poll(struct file *f, int ev) {
         if (!f->pipe->readers) r |= POLLERR;
         break;
     case FT_SOCK:
+        if (f->priv && unix_is(f) && unix_pending(f)) { r |= POLLIN; break; }
         if (f->pipe && pipe_avail(f->pipe)) r |= POLLIN;
-        if (!f->peer) r |= POLLHUP | (f->pipe && pipe_avail(f->pipe) ? 0 : POLLIN);
+        if (!f->peer && !f->priv) r |= POLLHUP | (f->pipe && pipe_avail(f->pipe) ? 0 : POLLIN);
         else if (f->peer->pipe->cap - pipe_avail(f->peer->pipe) >= 4096) r |= POLLOUT;
         break;
     case FT_NET: return ns_poll(f->priv, ev);
@@ -228,6 +234,7 @@ int file_poll(struct file *f, int ev) {
         break;
     case FT_INODE:
         if (f->ino->kind == IK_DEVTTY) return tty_poll(ev);
+        if (f->ino->kind == IK_DEVEVENT) return (evdev_poll() ? POLLIN : 0) & (ev | POLLERR | POLLHUP);
         r |= POLLIN | POLLOUT;
         break;
     default: r |= POLLIN | POLLOUT;

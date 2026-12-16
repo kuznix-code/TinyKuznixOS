@@ -1,0 +1,18 @@
+#!/bin/sh
+# tkx COMMAND... - run a Linux GUI program (Alpine editions): starts an X server on the framebuffer (/dev/fb0, input from
+# /dev/input/event0), runs the program, then gives the screen back to the TinyKuznixOS desktop. The kernel makes the desktop
+# stop drawing while the X server has the console in graphics mode (KDSETMODE) and repaints it afterwards.
+# One-time setup:  apk add xorg-server xf86-video-fbdev xf86-input-evdev xinit   (plus the programs you want, e.g. a window manager)
+if ! command -v Xorg >/dev/null 2>&1 || ! command -v xinit >/dev/null 2>&1; then
+    echo "tkx: no X server. Install one:  apk add xorg-server xf86-video-fbdev xf86-input-evdev xinit" >&2
+    exit 1
+fi
+[ $# -gt 0 ] || { echo "usage: tkx COMMAND [ARGS...]" >&2; exit 2; }
+[ $# -eq 1 ] && set -- /bin/sh -c "$1"
+export HOME="${HOME:-/root}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/run-0}"
+mkdir -p /tmp/.X11-unix "$XDG_RUNTIME_DIR" && chmod 1777 /tmp/.X11-unix && chmod 700 "$XDG_RUNTIME_DIR"
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+xinit "$@" -- /usr/bin/Xorg :0 -nolisten tcp -noreset -novtswitch -sharevts
+rc=$?
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+exit $rc

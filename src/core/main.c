@@ -68,7 +68,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
 
     klog("\x1b[96m" TK_NAME " " TK_VERSION "\x1b[0m - tiny kernel, Linux-ABI compatible\n");
     boot_ok("Memory: %d MB total, %d MB used, %d MB free, kernel heap %d KB, ramdisk %d MB", (int)(mem_total_bytes() >> 20),
-            (int)((mem_total_bytes() - mem_free_bytes()) >> 20), (int)(mem_free_bytes() >> 20), (int)(kheap_total() >> 10),
+            (int)(mem_used_bytes() >> 20), (int)(mem_free_bytes() >> 20), (int)(kheap_total() >> 10),
             (int)(RAMDISK_PAGES >> 8));
     boot_ok("Display: %dx%d framebuffer, mode=%s", bi->fb_w, bi->fb_h, conf_mode);
     boot_ok("Root filesystem: initrd mounted (%d KB)", (int)(bi->initrd_size >> 10));
@@ -82,6 +82,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
 #endif
     i2c_hid_init(bi->tsc_per_ms);
     net_init();
+    hda_init();
 #if CONFIG_DRV_BLK
     blk_init();
 #endif

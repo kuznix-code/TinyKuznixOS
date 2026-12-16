@@ -77,6 +77,7 @@ static char *rd(const char *p) {
     return buf;
 }
 
+static int sound_on = 1;
 static void conf(void) {
     char *c = rd("/etc/tkinit.conf");
     if (!c) return;
@@ -89,7 +90,25 @@ static void conf(void) {
         else if (!strcmp(l, "shell")) snprintf(shell_, sizeof shell_, "%s", v);
         else if (!strcmp(l, "tty")) snprintf(tty_, sizeof tty_, "%s", v);
         else if (!strcmp(l, "banner")) banner = atoi(v);
+        else if (!strcmp(l, "sound")) sound_on = atoi(v);
     }
+}
+
+/* startup/shutdown sounds (menuconfig: CONFIG_SOUND_STARTUP / CONFIG_SOUND_SHUTDOWN; `sound=0` in /etc/tkinit.conf mutes at runtime).
+ * The shutdown sound is waited for so power-off does not cut it short. */
+static int play_sound(const char *which) {
+#if CONFIG_SOUND
+    int start = !strcmp(which, "startup");
+    if (!sound_on || !(start ? CONFIG_SOUND_STARTUP : CONFIG_SOUND_SHUTDOWN)) return -1;
+    char path[64]; snprintf(path, sizeof path, "/usr/share/sounds/%s.wav", which);
+    if (access(path, R_OK) || access("/usr/bin/tkplay", X_OK) || syscall(1017) <= 0) return -1;
+    pid_t p = fork();
+    if (p == 0) { if (start) execl("/usr/bin/tkplay", "tkplay", path, (char *)NULL); else execl("/usr/bin/tkplay", "tkplay", "-w", path, (char *)NULL); _exit(1); }
+    if (p > 0 && !start) waitpid(p, NULL, 0);
+    return p > 0 ? 0 : -1;
+#else
+    (void)which; return -1;
+#endif
 }
 
 struct unit { char file[64], desc[96], exec[256], tgt[16]; int daemon; };
@@ -145,6 +164,7 @@ static int load_units(struct unit *u, int max) {
 
 static void shutdown_(int cmd) {
     printf("\n" Y "Stopping all services..." N "\n");
+    play_sound("shutdown");
     kill(-1, SIGTERM);
     for (int i = 0; i < 20; i++) { if (waitpid(-1, NULL, WNOHANG) < 0) break; usleep(50000); }
     kill(-1, SIGKILL);
@@ -220,7 +240,7 @@ int main(int argc, char **argv) {
         char *os = rd("/etc/os-release");
         char pn[96] = "TinyKuznixOS";
         if (os) { char *p = strstr(os, "PRETTY_NAME=\""); if (p) { p += 13; char *q = strchr(p, '"'); if (q) { *q = 0; snprintf(pn, sizeof pn, "%s", p); } } }
-        printf("\n" C "tkinit" N " 0.1.3 starting " G "%s" N "\n\n", pn);
+        printf("\n" C "tkinit" N " 0.2.0.beta2 starting " G "%s" N "\n\n", pn);
     }
     /* ---- sysinit ---- */
     struct stat st;
@@ -252,7 +272,12 @@ int main(int argc, char **argv) {
 
     /* mode=desktop: the machine booted into the same text console as server mode; now that the final target is
      * reached the desktop replaces it (a no-op in server mode) */
-    if (syscall(1008) > 0) { usleep(700000); syscall(1007); if (!fork()) { execl("/usr/bin/tkwall", "tkwall", "apply", (char *)NULL); _exit(0); } }
+    if (syscall(1008) > 0) {
+        usleep(700000); syscall(1007);
+        if (!fork()) { execl("/usr/bin/tkwall", "tkwall", "apply", (char *)NULL); _exit(0); }
+        if (access("/usr/bin/tkapps", X_OK) == 0 && !fork()) { setsid(); execl("/usr/bin/tkapps", "tkapps", (char *)NULL); _exit(0); } /* start-menu launcher */
+    }
+    play_sound("startup");
 
     if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
     /* console respawn loop (getty-like) */

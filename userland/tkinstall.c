@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION_STR "0.2.0.beta1"
+#define VERSION_STR "0.2.0.beta2"
 #define LIVE_PAYLOAD "/usr/share/tkinstall/payload.tar"
 #define LIVE_DIR_PREFIX "usr/share/tkinstall"
 #define ESP_NAME "TinyKuznixOS ESP"
@@ -234,7 +234,8 @@ static int list_disks(struct disk *d, int max) {
 /* ------------------------------------------------------------------ GPT */
 static const uint8_t GUID_ESP[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
 static const uint8_t GUID_BIOS[16] = {0x48, 0x61, 0x68, 0x21, 0x49, 0x64, 0x6F, 0x6E, 0x74, 0x4E, 0x65, 0x65, 0x64, 0x45, 0x49, 0x46};
-struct gpart { uint64_t first, last; uint8_t type[16], guid[16]; char name[40]; };
+struct gpart { uint64_t first, last; uint8_t type[16], guid[16]; char name[40]; uint8_t raw[128]; int fixed, slot, has_raw; };
+static uint8_t keep_dguid[16]; static int have_dguid, write_mbr = 1;
 
 static void rand_bytes(uint8_t *p, size_t n) {
     int fd = open("/dev/urandom", O_RDONLY);
@@ -250,12 +251,13 @@ static void gpt_write(struct gpart *parts, int np) {
     uint32_t entsec = 16384 / dssz;
     uint8_t *ents = xcalloc(16384);
     for (int i = 0; i < np; i++) {
-        uint8_t *e = ents + 128 * i;
+        uint8_t *e = ents + 128 * (parts[i].fixed ? parts[i].slot : i);
+        if (parts[i].has_raw) { memcpy(e, parts[i].raw, 128); continue; } /* untouched foreign partition: keep every byte (attributes, UTF-16 name) */
         memcpy(e, parts[i].type, 16); memcpy(e + 16, parts[i].guid, 16);
         le64(e + 32, parts[i].first); le64(e + 40, parts[i].last);
         for (size_t k = 0; k < strlen(parts[i].name) && k < 36; k++) le16(e + 56 + 2 * k, (uint8_t)parts[i].name[k]);
     }
-    uint8_t dguid[16]; put_guid_v4(dguid);
+    uint8_t dguid[16]; if (have_dguid) memcpy(dguid, keep_dguid, 16); else put_guid_v4(dguid);
     uint32_t ecrc = crc32(ents, 16384);
     for (int pass = 0; pass < 2; pass++) { /* 0 = primary, 1 = backup */
         uint8_t *h = xcalloc(dssz);
@@ -269,12 +271,83 @@ static void gpt_write(struct gpart *parts, int np) {
         dwrite((uint64_t)(pass ? last : 1) * dssz, h, dssz);
         free(h);
     }
+    if (!write_mbr) { free(ents); return; } /* alongside other systems: leave their (hybrid) MBR alone */
     uint8_t mbr[512] = {0};
     mbr[446 + 4] = 0xEE; mbr[446 + 2] = 2; mbr[446 + 1] = 0; mbr[446 + 5] = 0xFF; mbr[446 + 6] = 0xFF; mbr[446 + 7] = 0xFF;
     le32(mbr + 446 + 8, 1); le32(mbr + 446 + 12, last > 0xFFFFFFFEull ? 0xFFFFFFFFu : (uint32_t)last);
     mbr[510] = 0x55; mbr[511] = 0xAA;
     dwrite(0, mbr, 512);
     free(ents);
+}
+
+
+static void human(uint64_t b, char *o, size_t n);
+/* ---- reading an existing GPT, free space, partition editor (install alongside other systems) ---- */
+static int gpt_read(struct gpart *parts, int *np, uint64_t *ufirst, uint64_t *ulast) {
+    uint8_t *h = xmalloc(dssz);
+    dread((uint64_t)dssz, h, dssz);
+    if (memcmp(h, "EFI PART", 8)) { free(h); return 0; }
+    uint64_t elba = rd64(h + 72); uint32_t ne = rd32(h + 80), es = rd32(h + 84);
+    *ufirst = rd64(h + 40); *ulast = rd64(h + 48);
+    memcpy(keep_dguid, h + 56, 16); have_dguid = 1;
+    free(h);
+    if (ne != 128 || es != 128 || elba != 2) return 0; /* only the standard layout that gpt_write() reproduces */
+    uint8_t *e = xmalloc((size_t)ne * es);
+    dread(elba * dssz, e, (size_t)ne * es);
+    *np = 0;
+    static const uint8_t zero[16];
+    for (uint32_t i = 0; i < ne; i++) {
+        uint8_t *q = e + (size_t)i * es;
+        if (!memcmp(q, zero, 16)) continue;
+        struct gpart *g = &parts[(*np)++]; memset(g, 0, sizeof *g);
+        memcpy(g->type, q, 16); memcpy(g->guid, q + 16, 16); g->first = rd64(q + 32); g->last = rd64(q + 40);
+        for (int k = 0; k < 36; k++) { uint32_t c = rd16(q + 56 + 2 * k); if (!c) break; g->name[k] = c < 128 && c >= 32 ? (char)c : '?'; }
+        memcpy(g->raw, q, 128); g->has_raw = g->fixed = 1; g->slot = (int)i;
+    }
+    free(e);
+    return 1;
+}
+static int mbr_has_partitions(void) { /* a non-GPT disk with an MBR partition table */
+    uint8_t m[512]; dread(0, m, 512);
+    if (m[510] != 0x55 || m[511] != 0xAA) return 0;
+    for (int i = 0; i < 4; i++) if (m[446 + 16 * i + 4]) return 1;
+    return 0;
+}
+static const char *ptype(const uint8_t *t) {
+    static const struct { uint8_t g[16]; const char *n; } k[] = {
+        {{0x28,0x73,0x2A,0xC1,0x1F,0xF8,0xD2,0x11,0xBA,0x4B,0x00,0xA0,0xC9,0x3E,0xC9,0x3B}, "EFI System"},
+        {{0xA2,0xA0,0xD0,0xEB,0xE5,0xB9,0x33,0x44,0x87,0xC0,0x68,0xB6,0xB7,0x26,0x99,0xC7}, "Microsoft basic data"},
+        {{0xAF,0x3D,0xC6,0x0F,0x83,0x84,0x72,0x47,0x8E,0x79,0x3D,0x69,0xD8,0x47,0x7D,0xE4}, "Linux filesystem"},
+        {{0x16,0xE3,0xC9,0xE3,0x5C,0x0B,0xB8,0x4D,0x81,0x7D,0xF9,0x2D,0xF0,0x02,0x15,0xAE}, "Microsoft reserved"},
+        {{0xA4,0xBB,0x94,0xDE,0xD1,0x06,0x40,0x4D,0xA1,0x6A,0xBF,0xD5,0x01,0x79,0xD6,0xAC}, "Windows recovery"},
+        {{0x48,0x61,0x68,0x21,0x49,0x64,0x6F,0x6E,0x74,0x4E,0x65,0x65,0x64,0x45,0x49,0x46}, "BIOS boot"},
+    };
+    for (unsigned i = 0; i < sizeof k / sizeof *k; i++) if (!memcmp(k[i].g, t, 16)) return k[i].n;
+    return "other";
+}
+struct gap { uint64_t first, last; };
+static int cmp_part(const void *a, const void *b) { uint64_t x = ((const struct gpart *)a)->first, y = ((const struct gpart *)b)->first; return x < y ? -1 : x > y; }
+/* free regions >= 40 MiB, 1 MiB aligned */
+static int find_gaps(struct gpart *parts, int np, uint64_t uf, uint64_t ul, struct gap *g, int max) {
+    uint64_t mib = (1u << 20) / dssz, minsec = 40 * mib;
+    struct gpart *s = xmalloc(sizeof *s * (size_t)(np + 1));
+    memcpy(s, parts, sizeof *s * (size_t)np);
+    qsort(s, (size_t)np, sizeof *s, cmp_part);
+    int n = 0; uint64_t cur = uf;
+    for (int i = 0; i <= np; i++) {
+        uint64_t end = i < np ? s[i].first : ul + 1;
+        uint64_t a = (cur + mib - 1) / mib * mib, b = end / mib * mib; /* [a, b) */
+        if (b > a && b - a >= minsec && n < max) { g[n].first = a; g[n].last = b - 1; n++; }
+        if (i < np && s[i].last + 1 > cur) cur = s[i].last + 1;
+    }
+    free(s);
+    return n;
+}
+static void show_table(struct gpart *parts, int np, struct gap *g, int ng) {
+    printf("\n  %-3s %-22s %-11s %s\n", "No.", "Type", "Size", "Name");
+    for (int i = 0; i < np; i++) { char h[32]; human((parts[i].last - parts[i].first + 1) * dssz, h, sizeof h); printf("  %-3d %-22s %-11s %s\n", parts[i].slot + 1, ptype(parts[i].type), h, parts[i].name); }
+    for (int i = 0; i < ng; i++) { char h[32]; human((g[i].last - g[i].first + 1) * dssz, h, sizeof h); printf("  free space %c: %s\n", 'A' + i, h); }
+    printf("\n");
 }
 
 /* find the installed ESP partitions on the currently open disk: returns first LBA/count or 0 */
@@ -677,15 +750,18 @@ static void human(uint64_t b, char *o, size_t n) {
 
 static int do_install(int argc, char **argv) {
     const char *disk = NULL, *packs_arg = NULL, *payload_file = NULL;
-    int yes = 0, no_bios = 0; uint64_t esp_mb = 256;
+    int yes = 0, no_bios = 0, opt_keep = 0, opt_erase = 0; uint64_t esp_mb = 256, size_mb = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--disk") && i + 1 < argc) disk = argv[++i];
         else if (!strcmp(argv[i], "--packs") && i + 1 < argc) packs_arg = argv[++i];
         else if (!strcmp(argv[i], "--payload") && i + 1 < argc) payload_file = argv[++i];
         else if (!strcmp(argv[i], "--esp-mb") && i + 1 < argc) esp_mb = (uint64_t)atoll(argv[++i]);
         else if (!strcmp(argv[i], "--no-bios")) no_bios = 1;
+        else if (!strcmp(argv[i], "--keep")) opt_keep = 1;
+        else if (!strcmp(argv[i], "--erase")) opt_erase = 1;
+        else if (!strcmp(argv[i], "--size-mb") && i + 1 < argc) size_mb = (uint64_t)atoll(argv[++i]);
         else if (!strcmp(argv[i], "--yes") || !strcmp(argv[i], "-y")) yes = 1;
-        else { fprintf(stderr, "usage: tkinstall [--disk DEV] [--packs a,b|all|none] [--esp-mb N] [--no-bios] [--payload FILE] [--yes]\n"); return 2; }
+        else { fprintf(stderr, "usage: tkinstall [--disk DEV] [--keep [--size-mb N] | --erase] [--packs a,b|all|none] [--esp-mb N] [--no-bios] [--payload FILE] [--yes]\n  --keep   install alongside the existing systems in free space (UEFI multi-boot, other partitions untouched)\n  --erase  wipe the whole disk (default with --yes)\n"); return 2; }
     }
     struct payload pl; payload_load(&pl, payload_file);
     printf("\n\033[1;36mTinyKuznixOS %s installer\033[0m  (%s)\n\n", pl.version, pl.variant);
@@ -719,6 +795,76 @@ static int do_install(int argc, char **argv) {
     { char cp[256]; snprintf(cp, sizeof cp, "%s", chosen);
       for (char *t = strtok(cp, ","); t; t = strtok(NULL, ",")) { if (!pack_by_name(&pk, t)) die("unknown package '%s'", t); pack_need(&pk, t); } }
 
+
+    /* ---- install mode: erase the disk, or install alongside existing systems in the free space ---- */
+    {
+        struct gpart ex[130]; int nex = 0; uint64_t uf = 0, ul = 0;
+        int gpt_ok = !opt_erase && gpt_read(ex, &nex, &uf, &ul);
+        int mode = 0, edit = 0;
+        if (!opt_erase && !gpt_ok && mbr_has_partitions()) {
+            if (opt_keep) die("/dev/%s uses MBR partitioning; installing alongside is only supported on GPT disks (UEFI). Use --erase", disk);
+            printf("\nNote: /dev/%s has an MBR partition table - alongside installs need GPT, so the whole disk will be erased.\n", disk);
+        }
+        if (gpt_ok && nex > 0) {
+            if (opt_keep) mode = 1;
+            else if (!yes) {
+                struct gap g0[16]; int n0 = find_gaps(ex, nex, uf, ul, g0, 16);
+                printf("\n/dev/%s already contains:\n", disk); show_table(ex, nex, g0, n0);
+                printf("How should TinyKuznixOS be installed?\n  1) Alongside the existing systems, in free space%s (multi-boot, nothing else is touched)\n  2) Partition editor first (delete partitions to make room), then install alongside\n  3) Erase the whole disk\n", n0 ? "" : " - none large enough yet, use 2");
+                if (!ask("Choice [1]: ", in, sizeof in)) return 1;
+                mode = in[0] == '3' ? 0 : 1; edit = in[0] == '2';
+            }
+        } else if (opt_keep && !gpt_ok) die("/dev/%s has no usable GPT (need the standard layout); use --erase", disk);
+        if (mode == 1) {
+            while (edit) {
+                struct gap g0[16]; int n0 = find_gaps(ex, nex, uf, ul, g0, 16);
+                show_table(ex, nex, g0, n0);
+                if (!ask("Delete which partition number? (Enter = done): ", in, sizeof in) || !in[0]) break;
+                int num = atoi(in), idx = -1;
+                for (int i = 0; i < nex; i++) if (ex[i].slot + 1 == num) idx = i;
+                if (idx < 0) { printf("no such partition\n"); continue; }
+                char c[16]; snprintf(in, sizeof in, "Delete partition %d (%s, %s)? Its data is lost when the table is written. Type yes: ", num, ptype(ex[idx].type), ex[idx].name);
+                if (ask(in, c, sizeof c) && !strcmp(c, "yes")) { memmove(&ex[idx], &ex[idx + 1], sizeof *ex * (size_t)(nex - idx - 1)); nex--; }
+            }
+            struct gap gs[16]; int ng = find_gaps(ex, nex, uf, ul, gs, 16);
+            if (!ng) die("no free space of at least 40 MiB on /dev/%s - run again and choose the partition editor to delete a partition", disk);
+            show_table(ex, nex, gs, ng);
+            int gi = 0;
+            for (int i = 1; i < ng; i++) if (gs[i].last - gs[i].first > gs[gi].last - gs[gi].first) gi = i;
+            if (!yes && ng > 1) { snprintf(in, sizeof in, "Use which free space? [%c]: ", 'A' + gi); char c[16]; if (ask(in, c, sizeof c) && c[0] >= 'A' && c[0] < 'A' + ng) gi = c[0] - 'A'; else if (c[0] >= 'a' && c[0] < 'a' + ng) gi = c[0] - 'a'; }
+            uint64_t mib = (1u << 20) / dssz, gsz = (gs[gi].last - gs[gi].first + 1) / mib; /* MiB */
+            uint64_t def = gsz > 16384 ? 16384 : gsz, sz = size_mb ? size_mb : def;
+            if (!size_mb && !yes) {
+                snprintf(in, sizeof in, "Size for TinyKuznixOS in MiB (40..%llu, Enter = %llu): ", (unsigned long long)gsz, (unsigned long long)def);
+                char c[32]; if (ask(in, c, sizeof c) && c[0]) sz = (uint64_t)atoll(c);
+            }
+            if (sz < 40 || sz > gsz) die("size must be between 40 and %llu MiB", (unsigned long long)gsz);
+            int slot = -1;
+            for (int sl = 0; sl < 128 && slot < 0; sl++) { int used = 0; for (int i = 0; i < nex; i++) if (ex[i].slot == sl) used = 1; if (!used) slot = sl; }
+            if (slot < 0) die("the partition table is full");
+            struct gpart *np_ = &ex[nex++]; memset(np_, 0, sizeof *np_);
+            memcpy(np_->type, GUID_ESP, 16); put_guid_v4(np_->guid);
+            np_->first = gs[gi].first; np_->last = np_->first + sz * mib - 1; np_->fixed = 1; np_->slot = slot; strcpy(np_->name, ESP_NAME);
+            if (!yes) {
+                char hs[32]; human(sz << 20, hs, sizeof hs);
+                printf("\nA new %s partition (no. %d) for TinyKuznixOS will be created in free space %c; all other partitions stay as they are.\n", hs, slot + 1, 'A' + gi);
+                char c[16]; if (!ask("Type yes to continue: ", c, sizeof c) || strcmp(c, "yes")) { printf("Aborted.\n"); return 1; }
+            }
+            write_mbr = 0;
+            printf("\nWriting partition table ...\n");
+            gpt_write(ex, nex);
+            printf("Formatting partition %d (FAT32) ...\n", slot + 1);
+            fat_mkfs(np_->first, np_->last - np_->first + 1, "TKESP");
+            blob initrd = build_initrd(pl.initrd, pl.live, &pk);
+            printf("Installing files:\n");
+            write_esp_files(&pl, initrd, 0, chosen);
+            fsync(dfd); close(dfd);
+            printf("\n\033[1;32mTinyKuznixOS %s is installed alongside the existing systems on /dev/%s (partition %d).\033[0m\n"
+                   "Boot it from the firmware boot menu (usually F12/Esc: the disk's entry for partition %d). The other systems and their\n"
+                   "boot loaders were not changed; to get a permanent entry run 'efibootmgr' from another system or add it in the firmware setup.\n", pl.version, disk, slot + 1, slot + 1);
+            return 0;
+        }
+    }
     char h[32]; human(dsize, h, sizeof h);
     if (!yes) {
         printf("\n\033[1;31mALL DATA ON /dev/%s (%s) WILL BE ERASED.\033[0m\n", disk, h);
@@ -758,7 +904,7 @@ static int do_install(int argc, char **argv) {
 }
 
 /* ------------------------------------------------------------------ updater */
-/* "0.2.0.beta1" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
+/* "0.2.0.beta2" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
 static int vercmp(const char *a, const char *b) {
     const char *pa = strstr(a, ".beta"), *pb = strstr(b, ".beta");
     if (pa || pb) {

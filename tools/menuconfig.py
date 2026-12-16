@@ -16,6 +16,12 @@ OPTS = [
  ('DRV_VIRTIO_NET', 'bool', True, 'virtio-net network driver', ''),
  ('DESK_WALLPAPER', 'bool', True, 'Desktop: wallpaper changer + bundled wallpapers', 'Adds tkwall and ~1.4 MB of wallpapers (desktop mode).'),
  ('DESK_BFDI_THEME', 'bool', True, 'Desktop: selectable BFDI theme', 'Never the default; `tkwall theme bfdi` switches to it.'),
+ ('DESK_WIN11_THEME', 'bool', True, 'Desktop: Windows 11 theme (default) + win11-bloom wallpaper', 'Taskbar, start menu, rounded window. Off = classic dark theme only.'),
+ ('DESK_APPMENU', 'bool', True, 'Desktop: applications menu (.desktop files)', 'tkapps lists /usr/share/applications, ~/.local/share/applications, flatpak/snap exports and native tools in the start menu.'),
+ ('SOUND', 'bool', True, 'Sound: Intel HDA driver + tkplay (~0.97 MB of wav files)', 'Needed for the startup/shutdown sounds. Off = no driver, no wav files.'),
+ ('SOUND_STARTUP', 'bool', True, 'Sound: play the startup sound', '`sound=0` in /etc/tkinit.conf mutes at runtime. Needs SOUND.'),
+ ('SOUND_SHUTDOWN', 'bool', True, 'Sound: play the shutdown sound', 'Power-off waits for it to finish. Needs SOUND.'),
+ ('LINUX_GUI', 'bool', True, 'Alpine editions: run Linux GUI programs (tkx + X server on the framebuffer)', 'Only has an effect when built with ROOTFS (Alpine). Adds /dev/fb0 and /dev/input/event* support.'),
  ('PACKS', 'str', '', 'Optional Alpine packages for the installer', 'Space separated, e.g. "nano fastfetch" (needs network at build time).'),
  ('ALPINE_VERSION', 'str', '3.25', 'Alpine release for packages/rootfs', ''),
 ]

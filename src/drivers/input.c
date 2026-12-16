@@ -18,6 +18,7 @@ static void key(u8 sc) {
     int rel = sc & 0x80;
     sc &= 0x7F;
     int e = ext;
+    if (evdev_grabbed() && e != 2) { evdev_key(sc, e, rel); ext = 0; return; } /* a Linux GUI program (X) owns the keyboard */
     if (e == 2) { if (sc == 0x45 || rel) ext = 0; return; } /* Pause sequence: swallow */
     ext = 0;
     if (sc == 0x2A || sc == 0x36) { if (!e) shift = !rel; return; }
@@ -98,6 +99,7 @@ void poll_devices(void) {
     usb_poll();
     i2c_hid_poll();
     net_poll();
+    hda_poll();
     for (int n = 0; n < 32; n++) {
         int c = serial_getc();
         if (c < 0) break;
@@ -146,8 +148,9 @@ void input_init(void) {
 
 /* relative pointer from any driver */
 void ptr_event(int dx, int dy, int wheel, int buttons) {
-    (void)wheel;
+    evdev_ptr(dx, dy, wheel, buttons);
     gui_mouse(dx, dy, buttons);
+    if (wheel) gui_wheel(wheel);
 }
 void ptr_abs_event(int x, int y, int maxx, int maxy, int buttons) {
     u32 w, h;

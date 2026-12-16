@@ -387,6 +387,15 @@ static s64 do_mmap(u64 addr, u64 len, u64 prot, u64 flags, s64 fd, u64 off) {
     if (!(flags & MAP_ANON)) {
         struct file *f = fd_get((int)fd);
         if (!f) return -EBADF;
+        if (f->type == FT_INODE && f->ino && f->ino->kind == IK_DEVFB) { /* /dev/fb0: map the framebuffer into the process */
+            u64 out = 0, fl = (u32)flags & (MAP_FIXED | MAP_SHARED | MAP_FIXED_NOREPLACE);
+            if (off + len > fb_bytes() + PAGE) return -EINVAL;
+            int r = mm_map(current->mm, addr, len, vp, (u32)fl | MAP_SHARED, NULL, off, 0, &out);
+            if (r) return r;
+            struct vma *v = mm_find_vma(current->mm, out);
+            if (v) { v->flags |= MAP_DEVFB; v->off = off; }
+            return (s64)out;
+        }
         if (f->type != FT_INODE || !f->ino || f->ino->kind != IK_RAM || (f->ino->mode & S_IFMT) != S_IFREG) return -ENODEV;
         if ((f->flags & O_ACCMODE) == O_WRONLY) return -EACCES;
         ino = f->ino;

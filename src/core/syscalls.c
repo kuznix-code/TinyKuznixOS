@@ -50,6 +50,37 @@ s64 tk_syscall_dispatch(struct regs *r) {
 #else
         return -ENOSYS;
 #endif
+    case 1012: { /* gui_menu_set(buf, len): start-menu entries, NUL separated names; desktop builds only */
+#if TK_DESKTOP
+        char kb[4096];
+        if (A1 > sizeof kb) return -EINVAL;
+        if (copy_from_user(kb, A0, A1)) return -EFAULT;
+        return gui_menu_set(kb, (int)A1);
+#else
+        return -ENOSYS;
+#endif
+    }
+    case 1013: /* gui_menu_poll: index picked in the start menu (>= 1000: 1000 shut down, 1001 restart), -1 = none */
+#if TK_DESKTOP
+        return gui_menu_poll();
+#else
+        return -ENOSYS;
+#endif
+    case 1014: gui_hold_set((int)A0); return 0; /* a Linux GUI program owns the screen (1) / hands it back (0) */
+    case 1015: { /* sound_play(pcm, bytes, rate, channels): 16-bit PCM, asynchronous */
+        if (A1 < 128 || A1 > (1u << 20)) return -EINVAL;
+        u8 *kb = kmalloc(A1);
+        if (!kb) return -ENOMEM;
+        s64 e = copy_from_user(kb, A0, A1) ? -EFAULT : hda_play(kb, A1, (u32)A2, (u32)A3);
+        kfree(kb);
+        return e;
+    }
+    case 1016: { /* sound_wait: until the current sound has finished (at most 10 s) */
+        static char snd_chan;
+        for (int i = 0; i < 500 && hda_busy(); i++) sleep_timeout(&snd_chan, 20);
+        return 0;
+    }
+    case 1017: return hda_present();
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);
     case 1011: return net_renew_syscall();
