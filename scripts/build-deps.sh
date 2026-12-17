@@ -53,7 +53,12 @@ fetch() {
   esac
   f=$DL/$(basename "$1")
   if [ ! -s "$f" ]; then
-    curl -fL --retry 4 --retry-delay 5 -sS -o "$f.part" "$1" || { echo "build-deps: cannot download $1" >&2; rm -f "$f.part"; return 1; }
+    curl -fL --retry 4 --retry-delay 5 -sS -o "$f.part" "$1" || {
+      echo "build-deps: cannot download $1" >&2; rm -f "$f.part"
+      echo "  TLS errors like 'self-signed certificate in certificate chain' come from a proxy/antivirus/VPN on your network that" >&2
+      echo "  re-signs HTTPS: install its CA (sudo cp ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates)," >&2
+      echo "  or download the file in a browser and put it at: $f   (or pass its path via the matching *_URL=/path variable)" >&2
+      return 1; }
     mv "$f.part" "$f"
   fi
   echo "$f"
