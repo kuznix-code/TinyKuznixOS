@@ -19,6 +19,7 @@
 #     zlib/openssl/ncurses are build dependencies of apk-tools / nano             [ZLIB_*, OPENSSL_*, NCURSES_*]
 # Host tools: gcc make curl tar xz bzip2 perl meson ninja pkg-config cmake (apt: build-essential curl xz-utils bzip2 perl meson ninja-build pkg-config cmake)
 # A *_URL may also be a local file path (used to build offline from pre-downloaded tarballs).
+# LOG_TAIL=N / all: how many lines of each package's build log are shown when it finishes (default 25).
 # STRICT=1 makes a failing nano/fastfetch fatal (otherwise they are skipped with a warning and the image is built without them).
 set -eu
 
@@ -41,6 +42,15 @@ NCURSES_VERSION=${NCURSES_VERSION:-6.5}
 ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 
 say() { printf '\n==> %s\n' "$*"; }
+# showlog NAME...: print the tail of each build log after a package finished (LOG_TAIL=N lines, default 25; LOG_TAIL=all prints everything)
+showlog() {
+  for n in "$@"; do
+    f=$WORK/$n.log; [ -f "$f" ] || continue
+    echo "---- $n: $f ($(wc -l <"$f") lines) ----"
+    if [ "${LOG_TAIL:-25}" = all ]; then cat "$f"; else tail -n "${LOG_TAIL:-25}" "$f"; fi
+    echo "---- end $n ----"
+  done
+}
 warn() { printf 'build-deps: warning: %s\n' "$*" >&2; }
 done_() { [ -f "$DEPS/stamps/$1" ]; }
 mark() { : > "$DEPS/stamps/$1"; }
@@ -114,6 +124,7 @@ build_busybox() {
     make CC="$CC" CONFIG_PREFIX="$OUT" install >/dev/null
   )
   file "$OUT/bin/busybox" 2>/dev/null | grep -q 'statically linked' || warn "busybox does not look statically linked"
+  showlog busybox
   mark busybox
 }
 
@@ -125,6 +136,7 @@ build_zlib() {
   tb=$(fetch "${ZLIB_URL:-https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz}")
   src=$(unpack "$tb" zlib)
   (cd "$src" && CC="$CC" ./configure --static --prefix="$PREFIX" && make -j"$JOBS" && make install ) >"$WORK/zlib.log" 2>&1 || { echo "build-deps: zlib failed, last lines of $WORK/zlib.log:" >&2; tail -40 "$WORK/zlib.log" >&2; exit 1; }
+  showlog zlib
   mark zlib
 }
 
@@ -137,6 +149,7 @@ build_openssl() {
   src=$(unpack "$tb" openssl)
   (cd "$src" && CC="$CC" ./Configure linux-x86_64 no-shared no-asm no-tests no-dso no-engine no-afalgeng no-async \
       --prefix="$PREFIX" --libdir=lib -static -Os && make -j"$JOBS" build_libs && make install_dev ) >"$WORK/openssl.log" 2>&1 || { echo "build-deps: openssl failed, last lines of $WORK/openssl.log:" >&2; tail -40 "$WORK/openssl.log" >&2; exit 1; }
+  showlog openssl
   mark openssl
 }
 
@@ -160,6 +173,7 @@ build_apk() {
     mkdir -p "$OUT/sbin"
     install -m 755 -s "$f" "$OUT/sbin/apk"
   )
+  showlog apk-setup apk
   mark apk
 }
 
@@ -186,6 +200,7 @@ build_ncurses() {
       --without-manpages --without-progs --without-tests --enable-widec --without-gpm --disable-stripping --enable-overwrite \
       --with-default-terminfo-dir=/usr/share/terminfo --with-terminfo-dirs=/usr/share/terminfo:/etc/terminfo:/lib/terminfo \
       --with-fallbacks=linux,vt100,xterm,xterm-256color,screen,screen-256color && make -j"$JOBS" && make install.libs install.includes ) >"$WORK/ncurses.log" 2>&1 || { echo "build-deps: ncurses failed, last lines of $WORK/ncurses.log:" >&2; tail -40 "$WORK/ncurses.log" >&2; exit 1; }
+  showlog ncurses
   mark ncurses
 }
 
@@ -211,6 +226,7 @@ build_nano() {
   [ -x "$OUT/usr/bin/nano" ] || return 1
   mkdir -p "$OUT/etc"
   { echo 'set tabsize 4'; echo 'include "/usr/share/nano/*.nanorc"'; } > "$OUT/etc/nanorc"
+  showlog nano
   mark nano
 }
 
@@ -236,6 +252,7 @@ build_fastfetch() {
       cmake --build build -j"$JOBS" --target fastfetch >"$WORK/fastfetch.log" 2>&1 || { tail -30 "$WORK/fastfetch.log" "$WORK/fastfetch-cfg.log" >&2; exit 1; }
       mkdir -p "$OUT/usr/bin" && install -m 755 -s build/fastfetch "$OUT/usr/bin/fastfetch")
   [ -x "$OUT/usr/bin/fastfetch" ] || return 1
+  showlog fastfetch-cfg fastfetch
   mark fastfetch
 }
 
