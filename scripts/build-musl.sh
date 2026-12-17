@@ -10,8 +10,9 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   if [ -n "${MUSL_TARBALL:-}" ]; then
     mkdir -p "$SRC/musl" && tar -xf "$MUSL_TARBALL" -C "$SRC/musl" --strip-components=1
   else
-    # git.musl-libc.org often resets connections; fall back to the GitHub mirror, then the release tarball
-    MIRRORS="https://git.musl-libc.org/git/musl https://github.com/bminor/musl.git"
+    # git.musl-libc.org often resets connections; fall back to the release tarball
+    MIRRORS="https://git.musl-libc.org/git/musl"
+    export GIT_TERMINAL_PROMPT=0   # never ask for a username
     VER=${MUSL_VERSION:-}
     if [ -z "$VER" ]; then
       for m in $MIRRORS; do
