@@ -19,7 +19,7 @@
 #     zlib/openssl/ncurses are build dependencies of apk-tools / nano             [ZLIB_*, OPENSSL_*, NCURSES_*]
 # Host tools: gcc make curl tar xz bzip2 perl meson ninja pkg-config cmake (apt: build-essential curl xz-utils bzip2 perl meson ninja-build pkg-config cmake)
 # A *_URL may also be a local file path (used to build offline from pre-downloaded tarballs).
-# LOG_TAIL=N / all: how many lines of each package's build log are shown when it finishes (default 25).
+# Build logs are followed live; LIVE=0 shows only the tail at the end (LOG_TAIL=N lines, default 25, or all).
 # STRICT=1 makes a failing nano/fastfetch fatal (otherwise they are skipped with a warning and the image is built without them).
 set -eu
 
@@ -42,8 +42,21 @@ NCURSES_VERSION=${NCURSES_VERSION:-6.5}
 ALPINE_VERSION=${ALPINE_VERSION:-3.25}
 
 say() { printf '\n==> %s\n' "$*"; }
-# showlog NAME...: print the tail of each build log after a package finished (LOG_TAIL=N lines, default 25; LOG_TAIL=all prints everything)
+# livelog NAME...: follow the build logs on screen while a package builds (LIVE=0 turns it off: only the tail is shown at the end)
+LIVEPID=
+livelog() {
+  [ "${LIVE:-1}" = 1 ] || return 0
+  fl=
+  for n in "$@"; do : >"$WORK/$n.log"; fl="$fl $WORK/$n.log"; done
+  tail -q -F -n +1 $fl 2>/dev/null &
+  LIVEPID=$!
+}
+livestop() { [ -z "$LIVEPID" ] || { sleep 1; kill "$LIVEPID" 2>/dev/null; wait "$LIVEPID" 2>/dev/null; LIVEPID=; }; }
+trap 'livestop' EXIT
+# showlog NAME...: stop the live view; with LIVE=0 print the tail of each log instead (LOG_TAIL=N lines, default 25, or all)
 showlog() {
+  livestop
+  [ "${LIVE:-1}" = 1 ] && return 0
   for n in "$@"; do
     f=$WORK/$n.log; [ -f "$f" ] || continue
     echo "---- $n: $f ($(wc -l <"$f") lines) ----"
@@ -107,6 +120,7 @@ export_flags() {
 build_busybox() {
   done_ busybox && return
   say "busybox $BUSYBOX_VERSION (defconfig, static)"
+  livelog busybox
   export_flags
   tb=$(fetch "${BUSYBOX_URL:-https://busybox.net/downloads/busybox-$BUSYBOX_VERSION.tar.bz2}")
   src=$(unpack "$tb" busybox)
@@ -132,6 +146,7 @@ build_busybox() {
 build_zlib() {
   done_ zlib && return
   say "zlib $ZLIB_VERSION"
+  livelog zlib
   export_flags
   tb=$(fetch "${ZLIB_URL:-https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz}")
   src=$(unpack "$tb" zlib)
@@ -144,6 +159,7 @@ build_zlib() {
 build_openssl() {
   done_ openssl && return
   say "openssl $OPENSSL_VERSION (static, no asm)"
+  livelog openssl
   export_flags
   tb=$(fetch "${OPENSSL_URL:-https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz}")
   src=$(unpack "$tb" openssl)
@@ -158,6 +174,7 @@ build_apk() {
   done_ apk && return
   build_zlib; build_openssl
   say "apk-tools $APK_VERSION (static)"
+  livelog apk-setup apk
   export_flags
   tb=$(fetch "${APK_URL:-https://github.com/alpinelinux/apk-tools/archive/refs/tags/$APK_VERSION.tar.gz}")
   src=$(unpack "$tb" apk-tools)
@@ -193,6 +210,7 @@ build_apk_config() {
 build_ncurses() {
   done_ ncurses && return
   say "ncurses $NCURSES_VERSION"
+  livelog ncurses
   export_flags
   tb=$(fetch "${NCURSES_URL:-https://ftp.gnu.org/gnu/ncurses/ncurses-$NCURSES_VERSION.tar.gz}")
   src=$(unpack "$tb" ncurses)
@@ -216,6 +234,7 @@ build_nano() {
     url=https://www.nano-editor.org/dist/latest/nano-$v.tar.xz
   fi
   say "nano ($url)"
+  livelog nano
   tb=$(fetch "$url")
   src=$(unpack "$tb" nano)
   (cd "$src" && NCURSESW_CFLAGS="-I$PREFIX/include" NCURSESW_LIBS="-L$PREFIX/lib -lncursesw" \
@@ -241,6 +260,7 @@ build_fastfetch() {
     url=https://github.com/fastfetch-cli/fastfetch/archive/refs/tags/$v.tar.gz
   fi
   say "fastfetch ($url)"
+  livelog fastfetch-cfg fastfetch
   tb=$(fetch "$url")
   src=$(unpack "$tb" fastfetch)
   (cd "$src" && cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_COMPILER="$CC" -DBUILD_SHARED_LIBS=OFF \
