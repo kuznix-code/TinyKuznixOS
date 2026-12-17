@@ -277,7 +277,7 @@ build_fastfetch() {
       -DENABLE_VULKAN=OFF -DENABLE_WAYLAND=OFF -DENABLE_XCB_RANDR=OFF -DENABLE_XRANDR=OFF -DENABLE_DRM=OFF -DENABLE_GIO=OFF \
       -DENABLE_DCONF=OFF -DENABLE_DBUS=OFF -DENABLE_SQLITE3=OFF -DENABLE_RPM=OFF -DENABLE_IMAGEMAGICK6=OFF -DENABLE_IMAGEMAGICK7=OFF \
       -DENABLE_CHAFA=OFF -DENABLE_ZLIB=OFF -DENABLE_EGL=OFF -DENABLE_GLX=OFF -DENABLE_OPENCL=OFF -DENABLE_PULSE=OFF \
-      -DENABLE_DRM=OFF -DENABLE_DDCUTIL=OFF -DENABLE_ELF=OFF -DENABLE_LIBZFS=OFF -DENABLE_FREETYPE=OFF >"$WORK/fastfetch-cfg.log" 2>&1 &&
+      -DENABLE_DDCUTIL=OFF -DENABLE_ELF=OFF -DENABLE_LIBZFS=OFF -DENABLE_FREETYPE=OFF >"$WORK/fastfetch-cfg.log" 2>&1 &&
       cmake --build build -j"$JOBS" --target fastfetch >"$WORK/fastfetch.log" 2>&1 || { tail -30 "$WORK/fastfetch.log" "$WORK/fastfetch-cfg.log" >&2; exit 1; }
       mkdir -p "$OUT/usr/bin" && install -m 755 -s build/fastfetch "$OUT/usr/bin/fastfetch")
   [ -x "$OUT/usr/bin/fastfetch" ] || return 1
