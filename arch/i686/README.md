@@ -15,4 +15,4 @@ Implemented (verified under QEMU):
 
 Not done: tasks/scheduler, ring-3 user mode (GDT user segments, TSS), an i386 ELF loader, VFS/initrd, drivers (PCI, disk, NIC,
 keyboard), SMP, 4 KiB page-granular memory management, real-hardware testing, and an i686 musl userland. The portable kernel
-sources are 64-bit only today. See [docs/PORTING.md](../../docs/PORTING.md). Alpine rootfs: `scripts/fetch-rootfs.sh i686`.
+sources are 64-bit only today. See [docs/PORTING.md](../../docs/PORTING.md).

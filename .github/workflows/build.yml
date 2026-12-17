@@ -8,89 +8,86 @@ on:
   workflow_dispatch:
     inputs:
       alpine_version:
-        description: "Alpine release series for the Alpine-rootfs jobs"
+        description: "Alpine release series used for /etc/apk/repositories"
         default: "3.25"
 
 env:
-  DEPS: clang lld gcc make musl-tools python3 python3-pil xorriso mtools dosfstools curl grub-pc-bin grub-common
+  DEPS: clang lld gcc make python3 python3-pil xorriso mtools dosfstools curl grub-pc-bin grub-common git perl bzip2 xz-utils meson ninja-build pkg-config cmake imagemagick file
 
 jobs:
-  # The four ISO variants. `server` = no-desktop mode (full-screen console, the default); `desktop` = framebuffer desktop.
-  # `builtin` = TinyKuznixOS' own tiny musl rootfs (tkbox, tksh, tkfetch); `alpine` = Alpine minirootfs + TinyKuznixOS init.
-  iso:
-    name: ${{ matrix.mode }} ISO, ${{ matrix.rootfs }} rootfs
+  # The ISO variants: `server` = no-desktop mode (full-screen console, the default); `desktop` = framebuffer desktop.
+  # Every image carries the static userland built by `make build-deps` (musl, busybox, apk-tools, nano, fastfetch).
+  deps:
+    name: static userland (build-deps)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # `packs` = optional Alpine packages the installer offers (only the Alpine-rootfs images carry any; the built-in
-          # rootfs images stay as small as possible). Packages known to work: nano, fastfetch.
-          - { mode: server,  rootfs: builtin, packs: "" }
-          - { mode: server,  rootfs: alpine,  packs: "nano fastfetch" }
-          - { mode: desktop, rootfs: builtin, packs: "" }
-          - { mode: desktop, rootfs: alpine,  packs: "nano fastfetch" }
     env:
       ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        # ubuntu-latest (26.04) ships x86-64-v3 builds of musl (AVX2/BMI) that crash with #UD on baseline CPUs and
-        # QEMU's default CPU, so force the baseline `amd64` package variants.
         run: |
           echo 'APT::Architecture-Variants "amd64";' | sudo tee /etc/apt/apt.conf.d/99baseline-variants
           sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
-      - name: Build baseline musl
-        # the runner's musl-tools can be an x86-64-v3 build (AVX/BMI); build our own for the baseline CPU
-        run: |
-          UCC=$(scripts/build-musl.sh)
-          test -x "$UCC"
-          echo "UCC=$UCC" >> "$GITHUB_ENV"
-      - name: Fetch Alpine ${{ env.ALPINE_VERSION }} minirootfs
-        if: matrix.rootfs == 'alpine'
-        run: scripts/fetch-rootfs.sh amd64
-      - name: Build
-        run: |
-          if [ "${{ matrix.rootfs }}" = alpine ]; then ROOTFS=build/rootfs-amd64; fi
-          make MODE=${{ matrix.mode }} ROOTFS=$ROOTFS PACKS="${{ matrix.packs }}" iso update
-          # guard against #UD on baseline CPUs: our own userland must not contain AVX/BMI instructions
-          for f in build/amd64/root/bin/*; do
-            if objdump -d "$f" | grep -qE '\s(v[a-z0-9]+|andn|bextr|blsi|blsr|tzcnt|lzcnt|shlx|sarx|shrx|rorx|mulx|pdep|pext)\s'; then
-              echo "::error::$f uses instructions newer than x86-64 baseline (musl-tools built for x86-64-v3?)"; exit 1
-            fi
-          done
-          mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
-          # tkupdate bundle (+ its <variant>.latest manifest): publish both on any plain-HTTP server, then `tkupdate --url http://...`
-          ls -l build/amd64/*.iso build/amd64/*.update.tar build/amd64/*.latest
+      - name: make build-deps
+        run: make build-deps
+      - name: Pack the result
+        run: tar -C build/deps -czf deps-amd64.tar.gz amd64
       - uses: actions/upload-artifact@v4
         with:
-          name: tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64-iso
-          path: |
-            build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.iso
-            build/amd64/tinykuznixos-${{ matrix.mode }}-${{ matrix.rootfs }}-amd64.update.tar
-            build/amd64/${{ matrix.mode }}-${{ matrix.rootfs }}.latest
+          name: deps-amd64
+          path: deps-amd64.tar.gz
 
-  # arm64 (initial, server only): builds the AArch64 boot path (serial, timer, memory, MMU, vectors) and boots it in QEMU;
-  # the rest of the kernel is not ported yet (arch/arm64/README.md).
-  # `alpine` additionally checks that the Alpine aarch64 minirootfs can be fetched (for the future arm64 image).
-  arm64:
-    name: arm64 server (initial boot path), ${{ matrix.rootfs }}
+  iso:
+    name: ${{ matrix.mode }} ISO
+    needs: deps
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        rootfs: [builtin, alpine]
+        mode: [server, desktop]
     env:
       ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          echo 'APT::Architecture-Variants "amd64";' | sudo tee /etc/apt/apt.conf.d/99baseline-variants
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $DEPS
+      - uses: actions/download-artifact@v4
+        with:
+          name: deps-amd64
+      - name: Unpack build-deps result
+        run: mkdir -p build/deps && tar -C build/deps -xzf deps-amd64.tar.gz
+      - name: Build
+        run: |
+          make NO_DEPS=1 MODE=${{ matrix.mode }} iso update
+          # guard against #UD on baseline CPUs: our own userland must not contain AVX/BMI instructions
+          for f in build/amd64/root/bin/*; do
+            if objdump -d "$f" | grep -qE '\s(v[a-z0-9]+|andn|bextr|blsi|blsr|tzcnt|lzcnt|shlx|sarx|shrx|rorx|mulx|pdep|pext)\s'; then
+              echo "::error::$f uses instructions newer than x86-64 baseline"; exit 1
+            fi
+          done
+          mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.mode }}-amd64.iso
+          ls -l build/amd64/*.iso build/amd64/*.update.tar build/amd64/*.latest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinykuznixos-${{ matrix.mode }}-amd64-iso
+          path: |
+            build/amd64/tinykuznixos-${{ matrix.mode }}-amd64.iso
+            build/amd64/tinykuznixos-${{ matrix.mode }}-amd64.update.tar
+            build/amd64/${{ matrix.mode }}-builtin.latest
+
+  # arm64 (initial, server only): builds the AArch64 boot path (serial, timer, memory, MMU, vectors) and boots it in QEMU;
+  # the rest of the kernel is not ported yet (arch/arm64/README.md).
+  arm64:
+    name: arm64 server (initial boot path)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld make curl qemu-system-arm qemu-efi-aarch64
       - name: Build
         run: make ARCH=arm64
-      - name: Fetch Alpine ${{ env.ALPINE_VERSION }} aarch64 minirootfs
-        if: matrix.rootfs == 'alpine'
-        run: scripts/fetch-rootfs.sh arm64
       - name: Boot test (QEMU virt + edk2)
         run: |
           timeout 120 make ARCH=arm64 run 2>&1 | tee boot.log || true
@@ -98,7 +95,7 @@ jobs:
           ! grep -q "\[ FAIL \]\|\*\*\* exception" boot.log
       - uses: actions/upload-artifact@v4
         with:
-          name: tinykuznixos-server-${{ matrix.rootfs }}-arm64-boot
+          name: tinykuznixos-server-arm64-boot
           path: build/arm64/BOOTAA64.EFI
 
   # i686 (initial, server only): 32-bit multiboot boot path (GDT/IDT, serial+VGA, PIT tick, memory, paging, int 0x80), booted in QEMU.

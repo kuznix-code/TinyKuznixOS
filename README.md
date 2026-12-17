@@ -4,22 +4,28 @@ A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in 
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
 starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Early prototype: **amd64 only**.
 
-## Build variants (4 ISOs)
+## Build
 
-| | built-in rootfs | Alpine rootfs |
-|---|---|---|
-| **no-desktop (server, default)** | `make` | `scripts/fetch-rootfs.sh && make ROOTFS=build/rootfs-amd64` |
-| **desktop** | `make MODE=desktop` | `scripts/fetch-rootfs.sh && make MODE=desktop ROOTFS=build/rootfs-amd64` |
+```
+make build-deps     # static musl, busybox 1.38.0, apk-tools v3.0.8, nano, fastfetch  -> build/deps/<arch>/rootfs
+make                # = make build-deps && make iso       (server, the default)
+make MODE=desktop   # framebuffer desktop
+```
 
-GitHub Actions (`.github/workflows/build.yml`) builds all four and uploads the ISOs as artifacts. Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
-Needs: clang, lld, musl-tools (`musl-gcc`), python3 (+PIL), xorriso, mtools, dosfstools, grub-pc-bin + grub-common (BIOS boot). `make run` boots in QEMU+OVMF.
-Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/sdX bs=4M` (works on UEFI *and* legacy BIOS machines: the ISO is a hybrid image).
+Two ISOs (`server`, `desktop`), both with the same static userland; `tksh` is the default `sh`, busybox ash runs scripts, and
+`apk` uses Alpine 3.25 `main` + `community` (`/etc/apk/repositories`). `NO_DEPS=1 make` skips `build-deps` (uses the existing
+`build/deps`); `LIVE=0` / `LOG_TAIL=N|all` control how `build-deps` shows its logs; `BUSYBOX_URL=/path/file.tar.bz2` (and `*_URL`,
+`*_TARBALL`) use local tarballs. GitHub Actions (`.github/workflows/build.yml`) builds build-deps once and both ISOs.
+Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
+Needs: clang, lld, gcc, make, python3 (+PIL), xorriso, mtools, dosfstools, grub-pc-bin + grub-common (BIOS boot), curl, git, perl, bzip2, xz,
+meson, ninja, pkg-config, cmake, imagemagick. `make run` boots in QEMU+OVMF.
+Write to USB: `dd if=build/amd64/tinykuznixos-amd64.iso of=/dev/sdX bs=4M` (works on UEFI *and* legacy BIOS machines: the ISO is a hybrid image).
 
 ### Boot paths
 
 * **UEFI**: `EFI/BOOT/BOOTX64.EFI` on the ESP (`src/arch/x86_64/efi.c`).
 * **Legacy BIOS (CSM)**: GRUB (i386-pc, El Torito for CD/DVD, hybrid MBR for USB sticks) loads `/boot/tkkernel.bin` as a multiboot2 kernel with `/boot/initrd.tar` as a module (`src/arch/x86_64/bios.c`: 32-bit stub -> long mode -> same `kmain`). The same kernel objects are used; `tools/pe2mb2.py` turns the fixed-base PE into the multiboot2 image. Kernel command line (edit in GRUB): `mode=desktop|server`, `strace=1`. Test with `tools/qemu-test.py --bios [--usbdisk]`.
-* Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The root RAM disk is limited to 128 MiB on every system (`df` shows 128M).
+* Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The live system's root RAM disk is 128 MiB; an installed system shows the whole partition size (`/etc/tk.rootsize`).
 * Terminal: `TERM=linux`; ~45 common terminfo entries are installed in `/usr/share/terminfo` and `clear` wipes the whole screen. In desktop mode the machine first shows the same text boot log as server mode and the desktop opens after the multi-user target.
 
 * **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell. Server builds are compiled
