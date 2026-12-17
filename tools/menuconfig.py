@@ -13,6 +13,7 @@ OPTS = [
  ('DRV_USB_NET', 'bool', True, 'USB tethering / USB Ethernet (CDC-ECM, RNDIS)', 'Phone USB tethering and USB NICs show up as usb0. Needs DRV_USB.'),
  ('DRV_BLK', 'bool', True, 'Disk drivers (virtio-blk, AHCI, NVMe)', 'Needed by tkinstall.'),
  ('DRV_E1000', 'bool', True, 'Intel e1000 network driver', ''),
+ ('DRV_RTL8169', 'bool', True, 'Realtek RTL8169/8168/8111 network driver', ''),
  ('DRV_VIRTIO_NET', 'bool', True, 'virtio-net network driver', ''),
  ('DESK_WALLPAPER', 'bool', True, 'Desktop: wallpaper changer + bundled wallpapers', 'Adds tkwall and ~1.4 MB of wallpapers (desktop mode).'),
  ('DESK_BFDI_THEME', 'bool', True, 'Desktop: selectable BFDI theme', 'Never the default; `tkwall theme bfdi` switches to it.'),

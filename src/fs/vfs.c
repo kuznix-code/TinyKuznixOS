@@ -10,14 +10,18 @@ static u64 next_ino = 2;
  * rd_used counts the pages of file data that were written (or copied on first write); initrd-backed files are free, so
  * `df` on a freshly booted live system shows ~0 MB used (the initrd's RAM is still counted in the memory figures). */
 static u64 rd_used;
+u64 ramdisk_pages = RAMDISK_PAGES;
+/* an installed system sizes its root to the partition it was installed on (rootsize=<MiB>): `df` shows the whole partition and
+ * writes are limited by that (or, as always, by the RAM that is really left) */
+void ramdisk_set_mib(u64 mib) { if (mib >= 16 && mib < (1ULL << 40)) ramdisk_pages = mib << 8; }
 static inline u64 npages(u64 bytes) { return (bytes + PAGE - 1) / PAGE; }
 void ramdisk_stat(u64 *total, u64 *avail, u64 *used) {
-    u64 f = rd_used < RAMDISK_PAGES ? RAMDISK_PAGES - rd_used : 0;
+    u64 f = rd_used < ramdisk_pages ? ramdisk_pages - rd_used : 0;
     u64 phys = mm_free_pages();
     if (f > phys) f = phys; /* not enough RAM left to back it: report what can really be written */
-    *total = RAMDISK_PAGES;
+    *total = ramdisk_pages;
     *avail = f;
-    *used = RAMDISK_PAGES - f;
+    *used = rd_used < ramdisk_pages ? rd_used : ramdisk_pages; /* what is really stored; avail may be smaller than total-used when RAM is the limit */
 }
 
 struct inode *iget(struct inode *i) {
@@ -161,7 +165,7 @@ s64 ino_write(struct inode *i, u64 off, const void *buf, u64 n) {
         u64 pi = (off + done) / PAGE, po = (off + done) % PAGE, c = PAGE - po;
         if (c > n - done) c = n - done;
         if (!i->pg[pi]) {
-            if (rd_used >= RAMDISK_PAGES) return done ? (s64)done : -ENOSPC; /* the 128 MiB ramdisk is full */
+            if (rd_used >= ramdisk_pages) return done ? (s64)done : -ENOSPC; /* the root filesystem is full */
             i->pg[pi] = page_alloc();
             if (!i->pg[pi]) return done ? (s64)done : -ENOSPC;
             rd_used++;

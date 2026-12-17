@@ -15,6 +15,7 @@ void nic_remove(struct nic *n);
 s64 net_renew_syscall(void);
 void net_rx(const u8 *frame, u32 len); /* called by drivers for every received ethernet frame */
 void e1000_init(void);
+void rtl8169_init(void);
 void virtio_net_init(void);
 int pci_map_bar_low(int b, int d, int f, int bar, u64 size, u64 fallback, u64 *base_out); /* identity-map a BAR (relocates BARs above 512 GiB) */
 

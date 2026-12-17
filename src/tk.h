@@ -22,6 +22,9 @@ typedef long long s64;
 #ifndef CONFIG_DRV_E1000
 #define CONFIG_DRV_E1000 1
 #endif
+#ifndef CONFIG_DRV_RTL8169
+#define CONFIG_DRV_RTL8169 1
+#endif
 #ifndef CONFIG_DRV_VIRTIO_NET
 #define CONFIG_DRV_VIRTIO_NET 1
 #endif
@@ -37,7 +40,7 @@ typedef long long s64;
 #ifndef CONFIG_DESK_BFDI_THEME
 #define CONFIG_DESK_BFDI_THEME 1
 #endif
-#define TK_VERSION "0.2.0.beta2"
+#define TK_VERSION "0.2.0.beta3"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -464,7 +467,9 @@ struct files {
     u8 cloexec[NFD];
 };
 
-#define RAMDISK_PAGES 32768ULL /* the RAM disk is 128 MiB on every system */
+#define RAMDISK_PAGES 32768ULL /* default RAM disk: 128 MiB (the live medium).  An installed system raises it to its partition, see ramdisk_set_mib() */
+extern u64 ramdisk_pages;
+void ramdisk_set_mib(u64 mib);
 void ramdisk_stat(u64 *total, u64 *avail, u64 *used);
 void vfs_init(const u8 *initrd, u64 size);
 struct inode *vfs_root(void);
@@ -526,6 +531,7 @@ s64 tty_write(const char *kbuf, u64 n);
 s64 tty_ioctl(u64 req, u64 arg);
 int tty_poll(int events);
 void tty_set_fg(int pgrp);
+void tty_hangup(void);
 int tty_fg(void);
 void tty_set_sid(int sid);
 

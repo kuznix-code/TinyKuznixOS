@@ -1,8 +1,14 @@
-# TinyKuznixOS build.  `make` builds the amd64 UEFI ISO.  Needs: clang, lld, gcc, python3, mtools, dosfstools, xorriso.
+# TinyKuznixOS build.
+#   make build-deps   build the static userland (musl, busybox 1.38.0, apk-tools, nano, fastfetch) into build/deps/
+#   make / make all   build-deps first, then the ISO          (NO_DEPS=1: skip build-deps, use the tiny built-in tkbox instead)
+#   make iso | update | run | menuconfig | defconfig | clean
+# Needs: clang, lld, gcc, make, python3 (+PIL), mtools, dosfstools, xorriso, grub-pc-bin; for build-deps also curl, meson, ninja, cmake, perl.
 ARCH    ?= amd64
 OUT     := build/$(ARCH)
-ROOTFS  ?=                       # optional extra rootfs dir (e.g. extracted Alpine minirootfs), see scripts/fetch-rootfs.sh
 OVERLAY ?= rootfs-overlay
+DEPSDIR := build/deps/$(ARCH)
+# DEPSROOT: static busybox / apk / nano / fastfetch installed by scripts/build-deps.sh
+DEPSROOT := $(DEPSDIR)/rootfs
 
 ifeq ($(ARCH),arm64)
 include arch/arm64/arm64.mk
@@ -15,7 +21,7 @@ endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
         src/core/sys_proc.c src/core/firmware.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
-        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/i2c_hid.c src/drivers/e1000.c src/drivers/hda.c src/drivers/evdev.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/net/unix.c src/gui/gui.c \
+        src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/i2c_hid.c src/drivers/e1000.c src/drivers/rtl8169.c src/drivers/hda.c src/drivers/evdev.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/net/unix.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
 EFIOBJ := $(OUT)/src/arch/x86_64/efi.o
@@ -37,24 +43,32 @@ TKDESK  := $(if $(filter desktop,$(MODE)),1,0)
 KCFLAGS := -DTK_DESKTOP=$(TKDESK) $(CFGFLAGS) -target x86_64-unknown-windows -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone \
            -mgeneral-regs-only -fshort-wchar -O2 -Wall -Wno-unused-function -fno-asynchronous-unwind-tables -fno-pic
 
-# Build variants:  MODE=server|desktop (default server = no desktop)   ROOTFS= (empty = built-in rootfs, or a dir with an unpacked Alpine minirootfs)
-UCC     ?= musl-gcc
+# Build variants:  MODE=server|desktop (default server = no desktop).  Both carry busybox + apk when `make build-deps` has run.
+UCC     ?= $(or $(wildcard $(DEPSDIR)/musl/bin/musl-gcc),musl-gcc)
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic $(CFGFLAGS) -Wall -Wno-format-truncation
 UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
-ROOTKIND := $(if $(ROOTFS),alpine,builtin)
-VARIANT  := $(MODE)-$(ROOTKIND)
+# the "-builtin" suffix is kept so older installs still find their <variant>.latest update manifest
+VARIANT  := $(MODE)-builtin
 # PACKS="nano fastfetch": optional Alpine packages offered by the installer (needs network at build time, see tools/mkpacks.py)
 PACKS    ?=
 ALPINE_VERSION ?= $(or $(patsubst "%",%,$(CONFIG_ALPINE_VERSION)),3.25)
 
 .DEFAULT_GOAL := all
+build-deps:
+	scripts/build-deps.sh
 menuconfig:
 	python3 tools/menuconfig.py
 defconfig:
 	python3 tools/menuconfig.py --default
+ifeq ($(NO_DEPS),1)
 all: iso
+else
+all:
+	$(MAKE) build-deps
+	$(MAKE) iso
+endif
 update: $(OUT)/tinykuznixos-$(VARIANT)-$(ARCH).update.tar
 iso: $(OUT)/tinykuznixos-$(ARCH).iso
 
@@ -92,7 +106,7 @@ $(OUT)/grub/core.img: scripts/build-grub-hdd.sh
 # optional Alpine packages for the installer (empty PACKS = none, smallest image)
 $(OUT)/packs/index: tools/mkpacks.py Makefile
 	rm -rf $(OUT)/packs
-	python3 tools/mkpacks.py --out $(OUT)/packs --alpine $(ALPINE_VERSION) $(if $(ROOTFS),--base-rootfs $(ROOTFS)) $(PACKS)
+	python3 tools/mkpacks.py --out $(OUT)/packs --alpine $(ALPINE_VERSION) $(PACKS)
 
 PACKIDX := $(if $(strip $(PACKS)),$(OUT)/packs/index)
 
@@ -103,9 +117,9 @@ $(OUT)/payload.tar: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/grub/core.img 
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
 # initrd-base.tar is the installed system; initrd.tar (the live medium) additionally carries the installer payload.
-$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) tools/terminfo-install.sh Makefile
+$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) $(wildcard $(DEPSROOT)/bin/busybox) tools/terminfo-install.sh Makefile
 	rm -rf $(OUT)/stage && mkdir -p $(OUT)/stage
-	[ -z "$(ROOTFS)" ] || cp -a $(ROOTFS)/. $(OUT)/stage/
+	[ ! -d "$(DEPSROOT)" ] || cp -a "$(DEPSROOT)/." $(OUT)/stage/
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
 	cp -a $(OVERLAY)/. $(OUT)/stage/
 	tools/terminfo-install.sh $(OUT)/stage/usr/share/terminfo
@@ -115,19 +129,21 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
 	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(or $(CONFIG_DESK_WALLPAPER),y))),mkdir -p $(OUT)/stage/usr/share/wallpapers && cp assets/wallpapers/*.jpg $(OUT)/stage/usr/share/wallpapers/)
 	$(if $(filter n,$(CONFIG_SOUND)),,mkdir -p $(OUT)/stage/usr/share/sounds && cp assets/sounds/*.wav $(OUT)/stage/usr/share/sounds/)
-	$(if $(and $(ROOTFS),$(filter-out n,$(CONFIG_LINUX_GUI))),cp scripts/tkx $(OUT)/stage/usr/bin/tkx && chmod +x $(OUT)/stage/usr/bin/tkx && mkdir -p $(OUT)/stage/etc/X11/xorg.conf.d && cp assets/xorg-tk.conf $(OUT)/stage/etc/X11/xorg.conf.d/10-tinykuznix.conf)
+	$(if $(filter-out n,$(CONFIG_LINUX_GUI)),cp scripts/tkx $(OUT)/stage/usr/bin/tkx && chmod +x $(OUT)/stage/usr/bin/tkx && mkdir -p $(OUT)/stage/etc/X11/xorg.conf.d && cp assets/xorg-tk.conf $(OUT)/stage/etc/X11/xorg.conf.d/10-tinykuznix.conf)
 	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
 	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
 	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release
-	if [ -z "$(ROOTFS)" ]; then \
-	  cp $(OUT)/root/bin/tkbox $(OUT)/stage/bin/tkbox; \
-	  for a in `$(OUT)/root/bin/tkbox --list`; do ln -sf tkbox $(OUT)/stage/bin/$$a; done; \
-	  ln -sf tksh $(OUT)/stage/bin/sh; ln -sf ../bin/tkbox $(OUT)/stage/sbin/reboot; ln -sf ../bin/tkbox $(OUT)/stage/sbin/poweroff; \
-	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/tksh\n' > $(OUT)/stage/etc/tkinit.conf; \
-	else \
-	  printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/sh\n' > $(OUT)/stage/etc/tkinit.conf; \
-	  echo 'PRETTY_NAME="TinyKuznixOS $(VERSION) (Alpine userland)"' >> $(OUT)/stage/etc/os-release; \
-	fi
+	# apk: package database, signing keys and the repositories (Alpine $(ALPINE_VERSION))
+	mkdir -p $(OUT)/stage/etc/apk/keys $(OUT)/stage/lib/apk/db $(OUT)/stage/var/cache/apk $(OUT)/stage/etc/apk/cache
+	printf 'https://dl-cdn.alpinelinux.org/alpine/v$(ALPINE_VERSION)/main\nhttps://dl-cdn.alpinelinux.org/alpine/v$(ALPINE_VERSION)/community\n' > $(OUT)/stage/etc/apk/repositories
+	echo x86_64 > $(OUT)/stage/etc/apk/arch
+	# tkbox stays (tkinit's boot units use its dhcp/ifconfig); its applets only fill the names busybox does not provide
+	cp $(OUT)/root/bin/tkbox $(OUT)/stage/bin/tkbox
+	for a in `$(OUT)/root/bin/tkbox --list`; do [ -e $(OUT)/stage/bin/$$a ] || [ -L $(OUT)/stage/bin/$$a ] || [ -e $(OUT)/stage/usr/bin/$$a ] || ln -sf tkbox $(OUT)/stage/bin/$$a; done
+	for a in reboot poweroff halt; do [ -e $(OUT)/stage/sbin/$$a ] || [ -L $(OUT)/stage/sbin/$$a ] || ln -sf ../bin/tkbox $(OUT)/stage/sbin/$$a; done
+	# the default /bin/sh is tksh (busybox's ash stays reachable as `ash`; tksh hands scripts and -c to it, see userland/tksh.c)
+	ln -sf tksh $(OUT)/stage/bin/sh
+	printf 'hostname=tinykuznix\nbanner=1\nshell=/bin/tksh\n' > $(OUT)/stage/etc/tkinit.conf
 	python3 tools/mkinitrd.py $(OUT)/stage $@
 
 # the live medium also has every optional package unpacked, so nano/fastfetch work straight from the ISO; tkinstall removes the
@@ -152,5 +168,5 @@ run: iso
 
 clean:
 	rm -rf build
-.PHONY: all iso update run clean menuconfig defconfig
+.PHONY: all iso update run clean menuconfig defconfig build-deps
 endif # ARCH

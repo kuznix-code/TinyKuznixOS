@@ -358,6 +358,7 @@ void gui_init(struct bootinfo *bi, int gui) {
 }
 #if TK_DESKTOP
 void gui_start(void) {
+    if (gui_on && !win_vis) { win_vis = 1; desktop_draw(); caret(1); return; } /* respawned console shell: reopen the terminal window */
     if (!gui_want || gui_on || !cells) return;
     mouse_hide();
     gui_on = 1;
@@ -717,7 +718,10 @@ static void click(int x, int y) {
         return;
     }
     if (win_vis && x >= wx && x < wx + ww && y >= wy && y < wy + TITLE_H) {
-        if (x >= wx + ww - 36 || (x >= wx + ww - 108 && x < wx + ww - 72)) { win_vis = 0; desktop_draw(); return; } /* close / minimise */
+        if (x >= wx + ww - 36 || (x >= wx + ww - 108 && x < wx + ww - 72)) {
+            if (x >= wx + ww - 36) tty_hangup(); /* X: close the terminal's programs, tkinit starts a fresh shell */
+            win_vis = 0; desktop_draw(); return;
+        } /* close / minimise */
         drag = 1; dgx = x - wx; dgy = y - wy;
     }
 }

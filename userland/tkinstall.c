@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION_STR "0.2.0.beta2"
+#define VERSION_STR "0.2.0.beta3"
 #define LIVE_PAYLOAD "/usr/share/tkinstall/payload.tar"
 #define LIVE_DIR_PREFIX "usr/share/tkinstall"
 #define ESP_NAME "TinyKuznixOS ESP"
@@ -659,14 +659,29 @@ static void pack_need(struct packs *k, const char *n) {
     for (int i = 0; i < p->nreq; i++) pack_need(k, p->req[i]);
 }
 
-/* base initrd (+ packs) -> new initrd tar */
-static blob build_initrd(blob base, int strip_installer, struct packs *k) {
+/* append a small regular file to a tar being built */
+static void ob_file(struct obuf *o, const char *name, const char *data) {
+    uint8_t h[512]; memset(h, 0, sizeof h);
+    size_t n = strlen(data);
+    snprintf((char *)h, 100, "%s", name);
+    snprintf((char *)h + 100, 8, "%07o", 0644); snprintf((char *)h + 108, 8, "%07o", 0); snprintf((char *)h + 116, 8, "%07o", 0);
+    snprintf((char *)h + 124, 12, "%011o", (unsigned)n); snprintf((char *)h + 136, 12, "%011o", 0);
+    memset(h + 148, ' ', 8); h[156] = '0'; memcpy(h + 257, "ustar", 5); memcpy(h + 263, "00", 2);
+    unsigned sum = 0; for (int i = 0; i < 512; i++) sum += h[i];
+    snprintf((char *)h + 148, 7, "%06o", sum); h[154] = 0; h[155] = ' ';
+    ob_add(o, h, 512); ob_add(o, data, n);
+    static const uint8_t z[512]; if (n % 512) ob_add(o, z, 512 - n % 512);
+}
+
+/* base initrd (+ packs) -> new initrd tar.  root_mib: size of the install partition; the kernel shows it as the size of / (0 = default) */
+static blob build_initrd(blob base, int strip_installer, struct packs *k, uint64_t root_mib) {
     struct obuf o = {0};
     struct nameset pfiles = {0}, pdirs = {0}, bdirs = {0};
     /* the live image already has every package unpacked: drop the files of ALL packs from the base, then add back the selected ones */
     for (int i = 0; i < k->np; i++) if (k->p[i].tar.n) tar_names(k->p[i].tar, &pfiles, &pdirs);
     tar_copy(&o, base, strip_installer ? LIVE_DIR_PREFIX : NULL, &pfiles, NULL, &bdirs);
     for (int i = 0; i < k->np; i++) if (k->p[i].need && k->p[i].tar.n) tar_copy(&o, k->p[i].tar, NULL, NULL, &bdirs, &bdirs);
+    if (root_mib) { char t[24]; snprintf(t, sizeof t, "%llu\n", (unsigned long long)root_mib); ob_file(&o, "etc/tk.rootsize", t); }
     ob_end(&o);
     blob b = {o.p, o.n};
     return b;
@@ -723,7 +738,7 @@ static void payload_load(struct payload *pl, const char *file) {
     close(fd);
 }
 
-static void write_esp_files(struct payload *pl, blob initrd, int with_grub, const char *packs_csv) {
+static void write_esp_files(struct payload *pl, blob initrd, int with_grub, const char *packs_csv, uint64_t root_mib) {
     printf("  writing kernel (UEFI) ...\n"); fat_put("EFI/BOOT/BOOTX64.EFI", pl->efi.p, pl->efi.n);
     printf("  writing kernel (BIOS) ...\n"); fat_put("tkkernel.bin", pl->kernel.p, pl->kernel.n);
     printf("  writing initrd (%zu KiB) ...\n", initrd.n / 1024); fat_put("initrd.tar", initrd.p, initrd.n);
@@ -734,7 +749,7 @@ static void write_esp_files(struct payload *pl, blob initrd, int with_grub, cons
         fat_put("boot/grub/grub.cfg", cfg, strlen(cfg));
     }
     char meta[512];
-    int n = snprintf(meta, sizeof meta, "version=%s\nvariant=%s\npacks=%s\n", pl->version, pl->variant, packs_csv ? packs_csv : "");
+    int n = snprintf(meta, sizeof meta, "version=%s\nvariant=%s\npacks=%s\nrootsize=%llu\n", pl->version, pl->variant, packs_csv ? packs_csv : "", (unsigned long long)root_mib);
     fat_put("tkinst.cfg", meta, (size_t)n);
 }
 
@@ -750,7 +765,7 @@ static void human(uint64_t b, char *o, size_t n) {
 
 static int do_install(int argc, char **argv) {
     const char *disk = NULL, *packs_arg = NULL, *payload_file = NULL;
-    int yes = 0, no_bios = 0, opt_keep = 0, opt_erase = 0; uint64_t esp_mb = 256, size_mb = 0;
+    int yes = 0, no_bios = 0, opt_keep = 0, opt_erase = 0; uint64_t esp_mb = 0 /* 0 = the whole disk */, size_mb = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--disk") && i + 1 < argc) disk = argv[++i];
         else if (!strcmp(argv[i], "--packs") && i + 1 < argc) packs_arg = argv[++i];
@@ -855,9 +870,9 @@ static int do_install(int argc, char **argv) {
             gpt_write(ex, nex);
             printf("Formatting partition %d (FAT32) ...\n", slot + 1);
             fat_mkfs(np_->first, np_->last - np_->first + 1, "TKESP");
-            blob initrd = build_initrd(pl.initrd, pl.live, &pk);
+            blob initrd = build_initrd(pl.initrd, pl.live, &pk, sz);
             printf("Installing files:\n");
-            write_esp_files(&pl, initrd, 0, chosen);
+            write_esp_files(&pl, initrd, 0, chosen, sz);
             fsync(dfd); close(dfd);
             printf("\n\033[1;32mTinyKuznixOS %s is installed alongside the existing systems on /dev/%s (partition %d).\033[0m\n"
                    "Boot it from the firmware boot menu (usually F12/Esc: the disk's entry for partition %d). The other systems and their\n"
@@ -875,7 +890,8 @@ static int do_install(int argc, char **argv) {
     uint32_t mib = (uint32_t)((1u << 20) / dssz);
     uint64_t last = dsize / dssz - 1, esp_first = 2ull * mib;
     uint64_t esp_last = last - 16384 / dssz - 1;
-    if (esp_last - esp_first + 1 > esp_mb * mib) esp_last = esp_first + esp_mb * mib - 1;
+    if (esp_mb && esp_last - esp_first + 1 > esp_mb * mib) esp_last = esp_first + esp_mb * mib - 1;
+    if (esp_last - esp_first + 1 > 0xFFFFFFF0ull) esp_last = esp_first + 0xFFFFFFF0ull - 1; /* FAT32 counts sectors in 32 bits */
     struct gpart parts[2]; memset(parts, 0, sizeof parts);
     int want_bios = !no_bios && dssz == 512 && pl.bootimg.n && pl.coreimg.n;
     if (!no_bios && !want_bios) printf("note: legacy BIOS boot is not set up (%s)\n", dssz != 512 ? "disk does not use 512-byte sectors" : "payload has no GRUB images");
@@ -892,9 +908,10 @@ static int do_install(int argc, char **argv) {
     gpt_write(parts, np);
     printf("Formatting EFI system partition (FAT32) ...\n");
     fat_mkfs(esp_first, esp_last - esp_first + 1, "TKESP");
-    blob initrd = build_initrd(pl.initrd, pl.live, &pk);
-    printf("Installing files:\n");
-    write_esp_files(&pl, initrd, want_bios, chosen);
+    uint64_t root_mib = (esp_last - esp_first + 1) * dssz >> 20;
+    blob initrd = build_initrd(pl.initrd, pl.live, &pk, root_mib);
+    printf("Installing files (the root filesystem is the whole %llu MiB partition):\n", (unsigned long long)root_mib);
+    write_esp_files(&pl, initrd, want_bios, chosen, root_mib);
     if (want_bios) { printf("  installing GRUB for legacy BIOS ...\n"); grub_install(mib, mib, pl.bootimg, pl.coreimg); }
     fsync(dfd);
     close(dfd);
@@ -904,7 +921,7 @@ static int do_install(int argc, char **argv) {
 }
 
 /* ------------------------------------------------------------------ updater */
-/* "0.2.0.beta2" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
+/* "0.2.0.beta3" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
 static int vercmp(const char *a, const char *b) {
     const char *pa = strstr(a, ".beta"), *pb = strstr(b, ".beta");
     if (pa || pb) {
@@ -1005,15 +1022,16 @@ static int do_update(int argc, char **argv) {
     blob cfg; fat_get("tkinst.cfg", &cfg);
     char oldver[32], packs[256];
     kv((char *)cfg.p, "version", oldver, sizeof oldver); kv((char *)cfg.p, "packs", packs, sizeof packs);
+    char rs[24]; kv((char *)cfg.p, "rootsize", rs, sizeof rs); uint64_t root_mib = (uint64_t)atoll(rs);
     printf("Installed: %s on /dev/%s   Update: %s\n", oldver, fname, pl.version);
     if (!yes) { char a[16]; if (!ask("Update now? [y/N] ", a, sizeof a) || (a[0] != 'y' && a[0] != 'Y')) { printf("Aborted.\n"); return 1; } }
 
     struct packs *pkp = xcalloc(sizeof *pkp); packs_load(pl.raw, &pk);
     { char cp[256]; snprintf(cp, sizeof cp, "%s", packs);
       for (char *t = strtok(cp, ","); t; t = strtok(NULL, ",")) { if (pack_by_name(&pk, t)) pack_need(&pk, t); else printf("note: package '%s' is not in the update and is dropped\n", t); } }
-    blob initrd = build_initrd(pl.initrd, 0, &pk);
+    blob initrd = build_initrd(pl.initrd, 0, &pk, root_mib);
     printf("Updating /dev/%s:\n", fname);
-    write_esp_files(&pl, initrd, 0, packs);
+    write_esp_files(&pl, initrd, 0, packs, root_mib);
     fsync(dfd);
     printf("\n\033[1;32mUpdated to TinyKuznixOS %s.\033[0m Reboot to use it ('reboot').\n", pl.version);
     return 0;

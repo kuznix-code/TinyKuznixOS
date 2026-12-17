@@ -88,19 +88,11 @@ static void codec_setup(int c) {
     }
 }
 
-void hda_init(void) {
-    int fb = -1, fd = 0, ff = 0;
-    for (int b = 0; b < 4 && fb < 0; b++)
-        for (int d = 0; d < 32 && fb < 0; d++)
-            for (int f = 0; f < 8 && fb < 0; f++) {
-                u32 id = pci_read32(b, d, f, 0);
-                if ((id & 0xFFFF) == 0xFFFF) continue;
-                if ((pci_read32(b, d, f, 8) >> 8) == 0x040300) { fb = b; fd = d; ff = f; }
-            }
-    if (fb < 0) return;
+static void hda_try(int fb, int fd, int ff) {
     u64 base;
     if (pci_map_bar_low(fb, fd, ff, 0, 0x4000, 0xFD400000ULL, &base)) return;
     mm = (volatile u8 *)base;
+    n_out = 0;
     R32(0x08) = 0;                                   /* enter reset */
     if (!wait_bit(0x08, 32, 1, 0, 100000)) return;
     dly(200);
@@ -114,7 +106,21 @@ void hda_init(void) {
     for (int c = 0; c < 15; c++) if (codec_mask & (1 << c)) codec_setup(c);
     if (!n_out) return;
     ready = 1;
-    boot_ok("Sound: Intel HDA (%d output converter%s)", n_out, n_out == 1 ? "" : "s");
+    boot_ok("Sound: HDA %04x:%04x (%d output converter%s)", pci_read32(fb, fd, ff, 0) & 0xFFFF, pci_read32(fb, fd, ff, 0) >> 16, n_out, n_out == 1 ? "" : "s");
+}
+/* every HDA controller (PCI class 04:03) is tried until one has a codec with an output path; AMD (1022: Family 15h/17h
+ * Azalia, 780/790/FCH) controllers come first, so the onboard codec wins over the GPU's HDMI audio (1002: / 10de:) */
+void hda_init(void) {
+    for (int pass = 0; pass < 2 && !ready; pass++)
+        for (int b = 0; b < 4 && !ready; b++)
+            for (int d = 0; d < 32 && !ready; d++)
+                for (int f = 0; f < 8 && !ready; f++) {
+                    u32 id = pci_read32(b, d, f, 0);
+                    if ((id & 0xFFFF) == 0xFFFF) continue;
+                    if ((pci_read32(b, d, f, 8) >> 8) != 0x040300) continue;
+                    if ((pass == 0) != ((id & 0xFFFF) == 0x1022)) continue;
+                    hda_try(b, d, f);
+                }
 }
 int hda_present(void) { return ready; }
 

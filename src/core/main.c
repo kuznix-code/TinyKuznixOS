@@ -6,8 +6,15 @@ static char conf_mode[16] = "server";
 static char conf_init[96] = "/sbin/init";
 int g_i2c_hid_off;
 
+static u64 dec(const char *s) { u64 v = 0; while (*s == ' ') s++; while (*s >= '0' && *s <= '9') v = v * 10 + (u64)(*s++ - '0'); return v; }
+
 static void conf_load(void) {
     struct inode *i;
+    /* /etc/tk.rootsize: MiB of the partition this system was installed on (written by tkinstall) */
+    if (!vfs_lookup(vfs_root(), "/etc/tk.rootsize", 1, &i)) {
+        char b[24]; int n = ino_read(i, 0, b, sizeof b - 1); iput(i);
+        if (n > 0) { b[n] = 0; ramdisk_set_mib(dec(b)); }
+    }
     if (vfs_lookup(vfs_root(), "/etc/tk.conf", 1, &i)) return;
     static char buf[1024];
     int n = ino_read(i, 0, buf, sizeof buf - 1);
@@ -28,6 +35,7 @@ static void conf_load(void) {
             else if (!strcmp(p, "strace")) g_strace = v[0] == '1';
             else if (!strcmp(p, "init")) strncpy0(conf_init, v, sizeof conf_init);
             else if (!strcmp(p, "i2c_hid")) g_i2c_hid_off = v[0] == '0';
+            else if (!strcmp(p, "rootsize")) ramdisk_set_mib(dec(v));
         }
         if (!e) break;
         p = e + 1;
@@ -69,7 +77,7 @@ __attribute__((noreturn)) void kmain(struct bootinfo *bi) {
     klog("\x1b[96m" TK_NAME " " TK_VERSION "\x1b[0m - tiny kernel, Linux-ABI compatible\n");
     boot_ok("Memory: %d MB total, %d MB used, %d MB free, kernel heap %d KB, ramdisk %d MB", (int)(mem_total_bytes() >> 20),
             (int)(mem_used_bytes() >> 20), (int)(mem_free_bytes() >> 20), (int)(kheap_total() >> 10),
-            (int)(RAMDISK_PAGES >> 8));
+            (int)(ramdisk_pages >> 8));
     boot_ok("Display: %dx%d framebuffer, mode=%s", bi->fb_w, bi->fb_h, conf_mode);
     boot_ok("Root filesystem: initrd mounted (%d KB)", (int)(bi->initrd_size >> 10));
     if (!bi->initrd_size) boot_warn("no initrd.tar found on the boot volume");

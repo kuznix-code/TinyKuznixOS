@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
         char *os = rd("/etc/os-release");
         char pn[96] = "TinyKuznixOS";
         if (os) { char *p = strstr(os, "PRETTY_NAME=\""); if (p) { p += 13; char *q = strchr(p, '"'); if (q) { *q = 0; snprintf(pn, sizeof pn, "%s", p); } } }
-        printf("\n" C "tkinit" N " 0.2.0.beta2 starting " G "%s" N "\n\n", pn);
+        printf("\n" C "tkinit" N " 0.2.0.beta3 starting " G "%s" N "\n\n", pn);
     }
     /* ---- sysinit ---- */
     struct stat st;
@@ -281,7 +281,8 @@ int main(int argc, char **argv) {
 
     if (!shell_[0]) strcpy(shell_, access("/bin/tksh", X_OK) == 0 ? "/bin/tksh" : "/bin/sh");
     /* console respawn loop (getty-like) */
-    for (;;) {
+    for (int respawn = 0;; respawn = 1) {
+        if (respawn) syscall(1007); /* desktop: bring the terminal window back for the new shell */
         pid_t p = fork();
         if (p == 0) {
             setsid();

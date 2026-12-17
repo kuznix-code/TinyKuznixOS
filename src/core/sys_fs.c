@@ -726,7 +726,7 @@ s64 fs_syscall(int nr, struct regs *r, int *ok) {
         sf[0] = 0x01021994; sf[1] = 4096;
         u64 rtot, ravail, rused;
         ramdisk_stat(&rtot, &ravail, &rused);
-        sf[2] = rtot; sf[3] = ravail; sf[4] = ravail; /* blocks / bfree / bavail: a fixed 128 MiB ramdisk */
+        sf[2] = rtot; sf[3] = rtot - rused; sf[4] = ravail; /* blocks / bfree / bavail: the whole root partition (128 MiB on the live medium); bavail is also limited by the RAM left */
         sf[5] = 65536; sf[6] = 65000; sf[8] = 255; sf[9] = 4096;
         return copy_to_user(A1, sf, sizeof sf);
     }

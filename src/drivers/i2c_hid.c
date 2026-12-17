@@ -1,7 +1,7 @@
 /* TinyKuznixOS - I2C-HID touchpad driver (polled), for laptops whose touchpad is an ELAN/Synaptics/... device on a
  * Synopsys DesignWare I2C controller (e.g. Lenovo 80YN).  No ACPI/AML interpreter exists yet, so instead of reading the
  * device from the ACPI namespace we probe:
- *   - AMD platform controllers at their fixed MMIO addresses (AMDI0010: 0xFEDC2000 ...)
+ *   - AMD platform controllers at their fixed MMIO addresses (AMDI0010 and the older AMD0010 of Carrizo/Bristol Ridge: 0xFEDC2000 ...)
  *   - Intel LPSS controllers enumerated on PCI bus 0 (BAR0, reset released through the LPSS private registers)
  * and look for an HID-over-I2C device at the usual addresses (0x15 ELAN, 0x2c, 0x2a, 0x10, 0x20, 0x38, 0x4b, 0x50) with
  * the usual descriptor register 0x0001.  The touchpad's interrupt line (a GPIO) is not used: the input register is polled
@@ -108,7 +108,10 @@ static void scan_desc(const u8 *d, int n) {
 
 static int hid_probe(u64 b, int addr) {
     u8 reg[2] = {0x01, 0x00}, hd[30];
-    if (dw_xfer(b, addr, reg, 2, hd, 30)) return 0;
+    /* AMD0010/AMDI0010 + ELAN060B: the pad can still be powering up after the firmware handed over, so retry a few times */
+    int ok = 0;
+    for (int t = 0; t < 3 && !ok; t++) { if (!dw_xfer(b, addr, reg, 2, hd, 30)) ok = 1; else udelay(50000); }
+    if (!ok) return 0;
     if (le16(hd) != 30 || le16(hd + 2) != 0x0100) return 0;
     u16 rdlen = le16(hd + 4), rdreg = le16(hd + 6);
     in_reg = le16(hd + 8); in_max = le16(hd + 10); cmd_reg = le16(hd + 16);
@@ -123,10 +126,11 @@ static int hid_probe(u64 b, int addr) {
     udelay(150000);
     u8 ir[2] = {(u8)in_reg, (u8)(in_reg >> 8)}, drain[2];
     dw_xfer(b, addr, ir, 2, drain, 2);               /* the reset-complete "0x0000" report */
-    if (dw_xfer(b, addr, rr, 2, desc, rdlen)) return 0;
+    if (dw_xfer(b, addr, rr, 2, desc, rdlen) && dw_xfer(b, addr, rr, 2, desc, rdlen)) return 0;
     rep_id = -1; scan_desc(desc, rdlen);
     kprintf("i2c-hid: device 0x%x on %llx vid %x pid %x, input reg %x max %d, desc %d bytes, touchpad id %d x<=%d y<=%d\n",
             addr, (unsigned long long)b, le16(hd + 20), le16(hd + 22), in_reg, in_max, rdlen, rep_id, rep_x_max, rep_y_max);
+    if (rep_id < 0 && le16(hd + 20) == 0x04f3 && in_max >= 8) rep_id = 0x04; /* ELAN pad whose descriptor scan failed: usual PTP id */
     if (rep_id < 0) return 0; /* not a touchpad (keyboard, touchscreen, sensor hub ...) */
     hb = b; haddr = addr;
     /* Windows Precision Touchpad layout: [len2][id][5 contacts x (flags, x2, y2)][scan time 2][contact count][button] */
@@ -139,6 +143,7 @@ static int hid_probe(u64 b, int addr) {
 static int try_controller(u64 b) {
     static const u8 addrs[] = {0x15, 0x2c, 0x2a, 0x10, 0x20, 0x38, 0x4b, 0x50, 0x5d, 0x1a};
     if (!dw_present(b)) return 0;
+    kprintf("i2c-hid: DesignWare controller at %llx\n", (unsigned long long)b);
     for (unsigned i = 0; i < sizeof addrs; i++) if (hid_probe(b, addrs[i])) return 1;
     dw_enable(b, 0);
     return 0;
@@ -147,7 +152,7 @@ static int try_controller(u64 b) {
 void i2c_hid_init(u64 tsc_per_ms) {
     if (g_i2c_hid_off) return;
     tsc_us = tsc_per_ms / 1000; if (!tsc_us) tsc_us = 1000;
-    static const u64 amd[] = {0xFEDC2000ULL, 0xFEDC3000ULL, 0xFEDC4000ULL, 0xFEDC5000ULL, 0xFEDC6000ULL, 0xFEDCB000ULL};
+    static const u64 amd[] = {0xFEDC2000ULL, 0xFEDC3000ULL, 0xFEDC4000ULL, 0xFEDC5000ULL, 0xFEDC6000ULL, 0xFEDCB000ULL, 0xFEDC1000ULL, 0xFEDCC000ULL};
     for (unsigned i = 0; i < sizeof amd / sizeof *amd && !have_dev; i++) {
         vm_map_mmio(amd[i], 0x1000);
         if (try_controller(amd[i])) have_dev = 1;

@@ -42,6 +42,8 @@ void tty_init(void) {
     if (c && r) { winsz.col = (u16)c; winsz.row = (u16)r; }
 }
 void tty_set_fg(int pgrp) { fg_pgrp = pgrp; }
+/* window closed: hang up the foreground job and the session leader so the console shell exits */
+void tty_hangup(void) { if (fg_pgrp > 1) kill_pgrp(fg_pgrp, 1); if (tty_sid > 1) kill_pgrp(tty_sid, 1); }
 int tty_fg(void) { return fg_pgrp; }
 void tty_set_sid(int sid) { tty_sid = sid; }
 
