@@ -5,6 +5,7 @@ extern int g_respawn_init, g_strace;
 static char conf_mode[16] = "server";
 static char conf_init[96] = "/sbin/init";
 int g_i2c_hid_off;
+int g_tz_min; /* tz=+60 in /etc/tk.conf: minutes added to the CMOS clock for the desktop clock (the RTC is shown as is by default) */
 
 static u64 dec(const char *s) { u64 v = 0; while (*s == ' ') s++; while (*s >= '0' && *s <= '9') v = v * 10 + (u64)(*s++ - '0'); return v; }
 
@@ -35,6 +36,7 @@ static void conf_load(void) {
             else if (!strcmp(p, "strace")) g_strace = v[0] == '1';
             else if (!strcmp(p, "init")) strncpy0(conf_init, v, sizeof conf_init);
             else if (!strcmp(p, "i2c_hid")) g_i2c_hid_off = v[0] == '0';
+            else if (!strcmp(p, "tz")) { int sg = v[0] == '-' ? -1 : 1; const char *d = (v[0] == '-' || v[0] == '+') ? v + 1 : v; g_tz_min = sg * (int)dec(d); }
             else if (!strcmp(p, "rootsize")) ramdisk_set_mib(dec(v));
         }
         if (!e) break;

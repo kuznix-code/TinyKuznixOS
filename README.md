@@ -31,7 +31,9 @@ Write to USB: `dd if=build/amd64/tinykuznixos-amd64.iso of=/dev/sdX bs=4M` (work
 * **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell. Server builds are compiled
   with `TK_DESKTOP=0`: the window/bar/mouse-cursor code, pointer input handling and `gfxdemo` are not in the kernel or the image at all
   (the server ISO is about 4 MB, including the installer).
-* **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window and mouse cursor.
+* **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window, mouse cursor, taskbar clock (CMOS RTC; `tz=+60` in `/etc/tk.conf` shifts it, minutes) and
+  themes: `tkwall theme win11|win11dark|win10|win7|winxp|bfdi|classic|tkos01` (also switches to the theme's wallpaper; `tkwall theme NAME keep` keeps the current one,
+  `tkwall set NAME` / `tkwall next` change wallpapers). Windows 10/7/XP move the start button to the left; `tkos01` is the 0.1.x look (bar on top, version left, uptime + RAM right).
 * **built-in rootfs**: static musl programs: `tkinit` (init), `tksh` (shell), `tkbox` (ls cat cp mv rm mkdir ps free mount ...),
   `tkfetch`, `tktest` (kernel self-test), `hello`, `gfxdemo`.
 * **Alpine rootfs**: Alpine minirootfs (dynamic musl + busybox) with TinyKuznixOS' `tkinit` as PID 1 (`/sbin/tkinit`, Alpine's own

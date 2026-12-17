@@ -62,16 +62,61 @@ static int gui_on, gui_hold, win_vis = 1, menu_open;
 #define TB_H 40      /* taskbar */
 #define TITLE_H 30   /* window title bar */
 #define MENU_MAX 64
-/* themes: 0 = Windows 11 (light, default), 1 = BFDI (never the default), 2 = classic dark, 3 = Windows 11 dark */
-struct theme { u32 desk, bar, bar_txt, bar_dim, title, title_txt, frame, menu, menu_txt, menu_hi, accent; };
-static const struct theme themes[4] = {
-    {0x2b6cb0, 0xe9edf3, 0x1b1b1b, 0x585858, 0xf3f3f3, 0x1b1b1b, 0xbfc5cc, 0xf6f8fb, 0x1b1b1b, 0xdce7f5, 0x0067c0},
-    {0x4fc3f7, 0x1565c0, 0xffffff, 0xcfe8ff, 0xfb8c00, 0xffffff, 0x0a141c, 0xfff3e0, 0x202020, 0xffcc80, 0xfb8c00},
-    {0x1d3b53, 0x0f1d29, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x2e6f9e},
-    {0x0b2a4a, 0x1c1c1c, 0xffffff, 0xa0a0a0, 0x202020, 0xffffff, 0x3a3a3a, 0x2b2b2b, 0xffffff, 0x3d3d3d, 0x60cdff},
+/* themes: 0 = Windows 11 (light, default), 1 = BFDI (never the default), 2 = classic dark, 3 = Windows 11 dark,
+ * 4 = Windows 10, 5 = Windows 7, 6 = Windows XP, 7 = TinyKuznixOS 0.1.x.
+ * layout: 0 = centred start button, bar at the bottom (Windows 11, other themes) / 1 = start button at the left (Windows 10/7/XP) /
+ *         2 = bar at the TOP with the version at the left and uptime + RAM at the right (0.1.x).  style: 0 logo, 1 Win7 orb, 2 XP "start" button. */
+struct theme { u32 desk, bar, bar_txt, bar_dim, title, title_txt, frame, menu, menu_txt, menu_hi, accent; u8 layout, style; };
+#define NTHEMES 8
+static const struct theme themes[NTHEMES] = {
+    {0x2b6cb0, 0xe9edf3, 0x1b1b1b, 0x585858, 0xf3f3f3, 0x1b1b1b, 0xbfc5cc, 0xf6f8fb, 0x1b1b1b, 0xdce7f5, 0x0067c0, 0, 0},
+    {0x4fc3f7, 0x1565c0, 0xffffff, 0xcfe8ff, 0xfb8c00, 0xffffff, 0x0a141c, 0xfff3e0, 0x202020, 0xffcc80, 0xfb8c00, 0, 0},
+    {0x1d3b53, 0x0f1d29, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x2e6f9e, 0, 0},
+    {0x0b2a4a, 0x1c1c1c, 0xffffff, 0xa0a0a0, 0x202020, 0xffffff, 0x3a3a3a, 0x2b2b2b, 0xffffff, 0x3d3d3d, 0x60cdff, 0, 0},
+    {0x0a3d6b, 0x101010, 0xffffff, 0xb0b0b0, 0xffffff, 0x000000, 0x6a6a6a, 0x1f1f1f, 0xffffff, 0x3a3a3a, 0x0078d7, 1, 0},
+    {0x2f6ea5, 0x3a6ea5, 0xffffff, 0xd0e0f4, 0xbcd4ee, 0x000000, 0x2a4d7a, 0xd9e6f5, 0x1b1b1b, 0x9fc3e8, 0x3a9ad9, 1, 1},
+    {0x3a6ea5, 0x245edb, 0xffffff, 0xcfe0ff, 0x0a58d8, 0xffffff, 0x0831d9, 0xffffff, 0x000000, 0x316ac5, 0x3c9a3c, 1, 2},
+    {0x14202c, 0x202830, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x4fc3f7, 2, 0},
 };
 static int theme;
 #define TH (themes[theme])
+static void place_window(int nx, int ny);
+static int wx, wy;
+static int bar_top(void) { return TH.layout == 2; }
+static int bar_y(void) { return bar_top() ? 0 : H - TB_H; }
+static int wa_y0(void) { return bar_top() ? TB_H : 0; }          /* work area (windows, start menu) */
+static int wa_y1(void) { return bar_top() ? H : H - TB_H; }
+static void start_geom(int *sx, int *sw, int *tx) {
+    if (TH.layout == 0) { *sx = W / 2 - 44; *sw = 36; }
+    else if (TH.layout == 1) { *sx = 6; *sw = TH.style == 2 ? 88 : 36; }
+    else { *sx = 12 + (int)strlen(TK_NAME " " TK_VERSION) * 8 + 16; *sw = 36; }
+    *tx = *sx + *sw + 8;
+}
+/* CMOS real-time clock (BCD or binary, 12/24 h); g_tz_min shifts it (tz= in /etc/tk.conf) */
+extern int g_tz_min;
+static u8 cmos_rd(u8 r) { outb(0x70, r); return inb(0x71); }
+static void rtc_now(int *hh, int *mm, int *dd, int *mo, int *yy) {
+    for (int i = 0; i < 1000000 && (cmos_rd(0x0A) & 0x80); i++) __asm__ volatile("pause");
+    int sec = cmos_rd(0), mi = cmos_rd(2), h = cmos_rd(4), d = cmos_rd(7), m = cmos_rd(8), y = cmos_rd(9), b = cmos_rd(0x0B);
+    (void)sec;
+    int pm = h & 0x80; h &= 0x7F;
+    if (!(b & 4)) { mi = (mi & 15) + (mi >> 4) * 10; h = (h & 15) + (h >> 4) * 10; d = (d & 15) + (d >> 4) * 10; m = (m & 15) + (m >> 4) * 10; y = (y & 15) + (y >> 4) * 10; }
+    if (!(b & 2)) h = (h % 12) + (pm ? 12 : 0);
+    int tot = h * 60 + mi + g_tz_min;
+    int dd2 = 0;
+    while (tot >= 1440) { tot -= 1440; dd2++; }
+    while (tot < 0) { tot += 1440; dd2--; }
+    d += dd2;
+    static const u8 dim[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int Y = 2000 + y;
+    for (;;) {
+        int mdays = dim[(m - 1) % 12] + (m == 2 && ((Y % 4 == 0 && Y % 100) || Y % 400 == 0));
+        if (d > mdays) { d -= mdays; if (++m > 12) { m = 1; Y++; } }
+        else if (d < 1) { if (--m < 1) { m = 12; Y--; } d += dim[m - 1] + (m == 2 && ((Y % 4 == 0 && Y % 100) || Y % 400 == 0)); }
+        else break;
+    }
+    *hh = tot / 60; *mm = tot % 60; *dd = d; *mo = m; *yy = Y;
+}
 /* wallpaper: w*h RGB565, scaled to cover the screen (aspect ratio kept, centre-cropped), nearest-neighbour while painting.
  * 16 bits per pixel and a width/height cap keep it to ~2-4 MB; xmap[] makes the horizontal mapping a table lookup (no per-pixel divide). */
 static u16 *wall, *xmap;
@@ -121,8 +166,9 @@ int gfx_set_wallpaper(int w, int h, const u32 *px) {
 }
 int gfx_set_theme(int t) {
     if (t == 1 && !CONFIG_DESK_BFDI_THEME) t = 0;
-    if ((t == 0 || t == 3) && !CONFIG_DESK_WIN11_THEME) t = 2;
-    theme = (t >= 0 && t <= 3) ? t : 0;
+    if ((t == 0 || (t >= 3 && t <= 6)) && !CONFIG_DESK_WIN11_THEME) t = 2; /* every Windows look needs DESK_WIN11_THEME */
+    theme = (t >= 0 && t < NTHEMES) ? t : 0;
+    if (gui_on) place_window(wx, wy); /* the work area differs between layouts (bar on top vs bottom) */
     return 0;
 }
 /* ---- start menu entries (supplied by the userland launcher `tkapps`, which parses the .desktop files) ---- */
@@ -217,21 +263,46 @@ static void round_rect_corners(int x, int y, int w, int h) {
 static void bar_draw(void) {
     if (!gui_on) return;
     const struct theme *t = &TH;
-    int by = H - TB_H;
+    int by = bar_y();
     rect(0, by, W, TB_H, t->bar);
-    rect(0, by, W, 1, t->frame);
-    text(12, by + 12, TK_NAME " " TK_VERSION, t->bar_dim, t->bar);
-    int sx = W / 2 - 44, tx = sx + 44;
-    if (menu_open) rect(sx - 2, by + 3, 36, 34, t->menu_hi);
-    for (int i = 0; i < 4; i++) rect(sx + 5 + (i & 1) * 11, by + 8 + (i >> 1) * 11, 10, 10, t->accent); /* Windows logo */
+    rect(0, bar_top() ? by + TB_H - 1 : by, W, 1, t->frame);
+    if (t->layout != 1) text(12, by + 12, TK_NAME " " TK_VERSION, t->bar_dim, t->bar);
+    int sx, sw, tx;
+    start_geom(&sx, &sw, &tx);
+    /* start button */
+    u32 logo = t->style == 0 && t->layout == 1 ? t->bar_txt : t->accent;
+    if (menu_open) rect(sx - 2, by + 3, sw, 34, t->menu_hi);
+    if (t->style == 2) { /* XP: green "start" button */
+        rect(sx - 2, by + 4, sw, 32, t->accent);
+        for (int i = 0; i < 4; i++) rect(sx + 5 + (i & 1) * 7, by + 11 + (i >> 1) * 7, 6, 6, i == 0 ? 0xe8553a : i == 1 ? 0x7fc241 : i == 2 ? 0x3a8de8 : 0xf5c623);
+        text(sx + 28, by + 12, "start", 0xffffff, t->accent);
+    } else if (t->style == 1) { /* Win7: round blue orb */
+        rect(sx, by + 4, 32, 32, t->accent); rect(sx + 3, by + 7, 26, 26, 0x1f6fb5);
+        for (int i = 0; i < 4; i++) rect(sx + 9 + (i & 1) * 8, by + 12 + (i >> 1) * 8, 7, 7, 0xffffff);
+    } else {
+        for (int i = 0; i < 4; i++) rect(sx + 5 + (i & 1) * 11, by + 8 + (i >> 1) * 11, 10, 10, logo); /* Windows logo */
+    }
     if (win_vis) rect(tx - 2, by + 3, 36, 34, t->menu_hi);
     rect(tx + 4, by + 9, 24, 20, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
     text(tx + 6, by + 11, ">_", 0xffffff, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
     rect(tx + (win_vis ? 8 : 12), by + 35, win_vis ? 16 : 8, 3, t->accent);
-    char b[64];
+    /* clock (CMOS RTC): time over date, at the right edge */
+    int ch, cm, cd, cmo, cy;
+    rtc_now(&ch, &cm, &cd, &cmo, &cy);
+    char tb[16], db[16], b[64];
+    ksnprintf(tb, sizeof tb, "%02d:%02d", ch, cm);
+    ksnprintf(db, sizeof db, "%02d.%02d.%04d", cd, cmo, cy);
     u64 s = uptime_ms() / 1000;
     ksnprintf(b, sizeof b, "RAM %d MB  up %02d:%02d", (int)(mem_used_bytes() >> 20), (int)(s / 60 % 100), (int)(s % 60));
-    text(W - 12 - (int)strlen(b) * 8, by + 12, b, t->bar_txt, t->bar);
+    if (t->layout == 2) { /* 0.1.x: uptime + RAM at the right, the clock in the middle */
+        text(W - 12 - (int)strlen(b) * 8, by + 12, b, t->bar_txt, t->bar);
+        text(W / 2 - 40, by + 4, tb, t->bar_txt, t->bar);
+        text(W / 2 - 40 - 20, by + 20, db, t->bar_dim, t->bar);
+    } else {
+        text(W - 12 - 80 + 20, by + 4, tb, t->bar_txt, t->bar);
+        text(W - 12 - 80, by + 20, db, t->bar_dim, t->bar);
+        text(W - 12 - 80 - 16 - (int)strlen(b) * 8, by + 12, b, t->bar_dim, t->bar);
+    }
 }
 static void window_draw(void) {
     if (!gui_on) { cells_draw_all(); return; }
@@ -253,12 +324,12 @@ static void window_draw(void) {
 #define MENU_W 380
 #define MENU_ROW 34
 static void menu_geom(int *x, int *y, int *w, int *h, int *rows_vis) {
-    *w = MENU_W; *x = (W - *w) / 2;
-    int avail = H - TB_H - 16 - 8;
+    *w = MENU_W; *x = TH.layout == 0 ? (W - *w) / 2 : 6;
+    int avail = wa_y1() - wa_y0() - 16 - 8;
     int hh = 40 + mcnt * MENU_ROW + 56;
     if (hh > avail) hh = avail;
     if (hh < 200) hh = 200;
-    *h = hh; *y = H - TB_H - 8 - hh;
+    *h = hh; *y = bar_top() ? TB_H + 8 : H - TB_H - 8 - hh;
     *rows_vis = (hh - 40 - 56) / MENU_ROW;
 }
 static void menu_draw(void) {
@@ -297,11 +368,11 @@ static void desktop_draw(void) {
     menu_draw();
 }
 static void place_window(int nx, int ny) {
-    int maxy = H - TB_H - wh, maxx = W - ww;
+    int maxy = wa_y1() - wh, maxx = W - ww;
     if (ny > maxy) ny = maxy;
     if (nx > maxx) nx = maxx;
     if (nx < 0) nx = 0;
-    if (ny < 0) ny = 0;
+    if (ny < wa_y0()) ny = wa_y0();
     wx = nx; wy = ny;
     ox = wx + 5; oy = wy + TITLE_H;
 }
@@ -327,7 +398,7 @@ static void geometry_desktop(void) {
     cols = (W - 40) / 8; if (cols > 80) cols = 80;
     rows = (H - TB_H - TITLE_H - 40) / 16; if (rows > 30) rows = 30;
     ww = cols * 8 + 10; wh = rows * 16 + TITLE_H + 6;
-    place_window((W - ww) / 2, (H - TB_H - wh) / 2);
+    place_window((W - ww) / 2, wa_y0() + (wa_y1() - wa_y0() - wh) / 2);
     mx = W / 2; my = H / 2;
 }
 #endif
@@ -689,7 +760,8 @@ static void menu_toggle(void) {
     menu_draw();
 }
 static void click(int x, int y) {
-    int sx = W / 2 - 44, tx = sx + 44, by = H - TB_H;
+    int sx, sw, tx, by = bar_y();
+    start_geom(&sx, &sw, &tx);
     if (menu_open) {
         int mxx, myy, mw, mh, rv;
         menu_geom(&mxx, &myy, &mw, &mh, &rv);
@@ -706,10 +778,10 @@ static void click(int x, int y) {
             return;
         }
         menu_close();
-        if (y >= by && x >= sx - 2 && x < sx + 34) return; /* a click on the start button just closes the menu */
+        if (y >= by && y < by + TB_H && x >= sx - 2 && x < sx + sw - 2) return; /* a click on the start button just closes the menu */
     }
-    if (y >= by) {
-        if (x >= sx - 2 && x < sx + 34) menu_toggle();
+    if (y >= by && y < by + TB_H) {
+        if (x >= sx - 2 && x < sx + sw - 2) menu_toggle();
         else if (x >= tx - 2 && x < tx + 34) {
             win_vis = !win_vis;
             desktop_draw();
