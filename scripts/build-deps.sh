@@ -46,7 +46,13 @@ done_() { [ -f "$DEPS/stamps/$1" ]; }
 mark() { : > "$DEPS/stamps/$1"; }
 
 # fetch URL|PATH -> prints the local file name (cached in $DL)
+# *_TARBALL is an alias of *_URL (a local file)
+for n in BUSYBOX ZLIB OPENSSL APK NCURSES NANO FASTFETCH; do
+  eval "[ -n \"\${${n}_URL:-}\" ] || { [ -z \"\${${n}_TARBALL:-}\" ] || ${n}_URL=\$${n}_TARBALL; }"
+done
 fetch() {
+  # an existing file (relative paths too) is used as is, nothing is downloaded
+  if [ -f "$1" ]; then echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; return 0; fi
   case $1 in
     /*|./*) [ -f "$1" ] || { echo "build-deps: $1 not found" >&2; return 1; }; echo "$1"; return 0 ;;
     file://*) echo "${1#file://}"; return 0 ;;
