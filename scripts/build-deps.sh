@@ -272,8 +272,21 @@ build_fastfetch() {
   livelog fastfetch-cfg fastfetch
   tb=$(fetch "$url")
   src=$(unpack "$tb" fastfetch)
-  # DRM=OFF first; some fastfetch releases call ffDrmDetect*() from gpu_linux.c even then and fail to compile, so retry with DRM=ON
-  # (DRM support only reads /dev/dri through kernel headers, nothing extra is linked)
+  # Some fastfetch releases call ffDrmDetect*() from gpu_linux.c unconditionally, but declare/define them only when libdrm's
+  # headers were found (FF_HAVE_DRM), which fails to compile when DRM is off or libdrm-dev is missing. Order of attempts:
+  #   1. ENABLE_DRM=OFF   2. OFF + stubs for the missing ffDrmDetect* functions   3. ENABLE_DRM=ON (needs libdrm-dev)
+  ff_stub() { # prototypes + "not supported" bodies, inserted before the first use in gpu_linux.c
+    f=src/detection/gpu/gpu_linux.c
+    grep -q 'TKOS-DRM-STUBS' "$f" && return 0
+    { echo '/* TKOS-DRM-STUBS: libdrm detection disabled */'
+      for fn in $(grep -o 'ffDrmDetect[A-Za-z0-9_]*' "$f" | sort -u); do
+        case $fn in
+          ffDrmDetectAmdgpu) echo "const char* $fn(const void* a, void* b, const char* c) { (void)a; (void)b; (void)c; return \"libdrm support disabled\"; }" ;;
+          *) echo "const char* $fn(void* a, int b) { (void)a; (void)b; return \"libdrm support disabled\"; }" ;;
+        esac
+      done
+      cat "$f"; } >"$f.new" && mv "$f.new" "$f"
+  }
   ff_try() { # ff_try ON|OFF
     rm -rf build
     cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_COMPILER="$CC" -DBUILD_SHARED_LIBS=OFF \
@@ -285,7 +298,8 @@ build_fastfetch() {
       cmake --build build -j"$JOBS" --target fastfetch >"$WORK/fastfetch.log" 2>&1
   }
   (cd "$src" &&
-   { ff_try OFF || { warn "fastfetch failed with ENABLE_DRM=OFF, retrying with ENABLE_DRM=ON"; ff_try ON; } ||
+   { ff_try OFF || { warn "fastfetch failed with ENABLE_DRM=OFF, retrying with stubs for the DRM detection"; ff_stub; ff_try OFF; } ||
+     { warn "still failing, retrying with ENABLE_DRM=ON (needs libdrm-dev: sudo apt install libdrm-dev)"; ff_try ON; } ||
      { for l in fastfetch-cfg fastfetch; do tail -n 30 "$WORK/$l.log" >&2; done; exit 1; }; } &&
    mkdir -p "$OUT/usr/bin" && install -m 755 -s build/fastfetch "$OUT/usr/bin/fastfetch")
   [ -x "$OUT/usr/bin/fastfetch" ] || return 1
