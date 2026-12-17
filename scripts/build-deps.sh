@@ -190,13 +190,14 @@ build_apk() {
     cd "$src"
     # apk-tools' meson build finds zlib/openssl through pkg-config; -static links them (and musl) in
     meson setup build --prefix=/usr --buildtype=minsize --default-library=static \
-      -Dstatic_apk=true -Dlua=disabled -Dpython=disabled -Dhelp=disabled -Ddocs=disabled -Dzstd=disabled \
+      -Dlua=disabled -Dpython=disabled -Dhelp=disabled -Ddocs=disabled -Dzstd=disabled \
       -Dc_args="-Os -march=x86-64 -mtune=generic -I$PREFIX/include" -Dc_link_args="-static -L$PREFIX/lib" >"$WORK/apk-setup.log" 2>&1 \
       || { tail -30 "$WORK/apk-setup.log" >&2; exit 1; }
     ninja -C build >"$WORK/apk.log" 2>&1 || { tail -30 "$WORK/apk.log" >&2; exit 1; }
     f=build/src/apk.static; [ -x "$f" ] || f=build/src/apk
     mkdir -p "$OUT/sbin"
     install -m 755 -s "$f" "$OUT/sbin/apk"
+    file "$OUT/sbin/apk" 2>/dev/null | grep -q 'statically linked' || echo "build-deps: warning: apk is not statically linked (check $WORK/apk.log)" >&2
   )
   showlog apk-setup apk
   mark apk
