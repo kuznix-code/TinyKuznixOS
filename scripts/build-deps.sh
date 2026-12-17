@@ -51,7 +51,15 @@ livelog() {
   tail -q -F -n +1 $fl 2>/dev/null &
   LIVEPID=$!
 }
-livestop() { [ -z "$LIVEPID" ] || { sleep 1; kill "$LIVEPID" 2>/dev/null; wait "$LIVEPID" 2>/dev/null; LIVEPID=; }; }
+# (kill makes `wait` return 143, which would abort the whole script under set -e, hence the `|| true`)
+livestop() {
+  [ -z "$LIVEPID" ] && return 0
+  sleep 1
+  kill "$LIVEPID" 2>/dev/null || true
+  wait "$LIVEPID" 2>/dev/null || true
+  LIVEPID=
+  return 0
+}
 trap 'livestop' EXIT
 # showlog NAME...: stop the live view; with LIVE=0 print the tail of each log instead (LOG_TAIL=N lines, default 25, or all)
 showlog() {
