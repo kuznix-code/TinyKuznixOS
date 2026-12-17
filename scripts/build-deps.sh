@@ -104,16 +104,13 @@ build_busybox() {
     cd "$src"
     make defconfig >/dev/null
     sed -i 's/# CONFIG_STATIC is not set/CONFIG_STATIC=y/' .config
+    # no `tc` applet (traffic control): useless here, and it breaks on newer kernel headers (CBQ structs were removed)
+    sed -i 's/^CONFIG_TC=y/# CONFIG_TC is not set/' .config
     sed -i 's/^CONFIG_EXTRA_CFLAGS=.*/CONFIG_EXTRA_CFLAGS="-march=x86-64 -mtune=generic"/' .config
     yes "" | make oldconfig >/dev/null
     grep -q '^CONFIG_STATIC=y' .config || { echo "build-deps: CONFIG_STATIC is not enabled" >&2; exit 1; }
-    if ! make -j"$JOBS" CC="$CC" >"$WORK/busybox.log" 2>&1; then
-      # old kernel-header combinations break `tc` (CBQ structures were removed from linux/pkt_sched.h); it is useless here
-      warn "busybox build failed, retrying without the tc applet (see $WORK/busybox.log)"
-      sed -i 's/^CONFIG_TC=y/# CONFIG_TC is not set/' .config
-      yes "" | make oldconfig >/dev/null
-      make -j"$JOBS" CC="$CC" >"$WORK/busybox.log" 2>&1 || { tail -30 "$WORK/busybox.log" >&2; exit 1; }
-    fi
+    make -j"$JOBS" CC="$CC" >"$WORK/busybox.log" 2>&1 || { tail -30 "$WORK/busybox.log" >&2; exit 1; }
+    grep -q '^CONFIG_TC=y' .config && { echo "build-deps: CONFIG_TC is still enabled" >&2; exit 1; }
     make CC="$CC" CONFIG_PREFIX="$OUT" install >/dev/null
   )
   file "$OUT/bin/busybox" 2>/dev/null | grep -q 'statically linked' || warn "busybox does not look statically linked"
