@@ -364,6 +364,13 @@ int gui_menu_set(const char *buf, int len);
 int gui_menu_poll(void);
 void gui_hold_set(int on);
 void gui_wheel(int d);
+int gui_win_create(int w, int h, const char *title, int owner);
+int gui_win_present(int id, u64 ubuf, int y0, int y1, int owner);
+int gui_win_event(int id, u64 uout, int owner);
+int gui_win_size(int id, int owner);
+void gui_win_close(int id);
+void gui_win_cleanup(int owner);
+int gui_key_hook(int c);
 void gui_mouse(int dx, int dy, int buttons);
 void gui_mouse_abs(int x, int y, int buttons);
 int gui_enabled(void);
@@ -373,6 +380,8 @@ static inline void gui_start(void) {}
 static inline void gui_refresh(void) {}
 static inline void gui_hold_set(int on) { (void)on; }
 static inline void gui_wheel(int d) { (void)d; }
+static inline void gui_win_cleanup(int owner) { (void)owner; }
+static inline int gui_key_hook(int c) { (void)c; return 0; }
 static inline void gui_mouse(int dx, int dy, int buttons) { (void)dx; (void)dy; (void)buttons; }
 static inline void gui_mouse_abs(int x, int y, int buttons) { (void)x; (void)y; (void)buttons; }
 static inline int gui_enabled(void) { return 0; }

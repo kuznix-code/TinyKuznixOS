@@ -82,6 +82,14 @@ static int theme;
 #define TH (themes[theme])
 static void place_window(int nx, int ny);
 static int wx, wy;
+/* ---- app windows: userland programs own a pixel surface (syscalls 1030-1034); the kernel composes, focuses, moves and closes them ---- */
+#define NAPP 8
+struct gev { s32 type, a, b, c; };        /* type 1 mouse (a,b = client x,y; c = buttons), 2 key (a = byte), 3 close request, 4 wheel (a = delta) */
+struct awin { int used, owner, x, y, w, h, min; char title[32]; u32 *buf; struct gev q[64]; int qh, qt; };
+static struct awin apps[NAPP];
+static int aorder[NAPP], norder;           /* z-order, bottom -> top */
+static int app_focus = -1, adrag = -1, adx, ady, acap = -1, alastx = -1, alasty = -1;
+static void apps_after_term(void);
 static int bar_top(void) { return TH.layout == 2; }
 static int bar_y(void) { return bar_top() ? 0 : H - TB_H; }
 static int wa_y0(void) { return bar_top() ? TB_H : 0; }          /* work area (windows, start menu) */
@@ -205,6 +213,9 @@ static void flush(void) { /* draw the cells that differ from the screen, once pe
             for (int c = 0; c < cols; c++)
                 if (cells[r * cols + c] != shown[r * cols + c]) cell_draw(c, r);
     dlo = rows; dhi = -1;
+#if TK_DESKTOP
+    apps_after_term();
+#endif
 }
 static void caret(int on) {
     if (!cells || !can_draw()) return;
@@ -286,6 +297,16 @@ static void bar_draw(void) {
     rect(tx + 4, by + 9, 24, 20, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
     text(tx + 6, by + 11, ">_", 0xffffff, t->title_txt == 0xffffff ? 0x303030 : 0x1f1f1f);
     rect(tx + (win_vis ? 8 : 12), by + 35, win_vis ? 16 : 8, 3, t->accent);
+    for (int k = 0, n = 0; k < NAPP; k++) { /* one button per app window: a coloured tile with the title's first letter */
+        if (!apps[k].used) continue;
+        int bx = tx + 40 * (++n);
+        static const u32 tile[6] = {0x0067c0, 0xc0392b, 0x2e8b57, 0x8e44ad, 0xd68910, 0x16a085};
+        if (k == app_focus && !apps[k].min) rect(bx - 2, by + 3, 36, 34, t->menu_hi);
+        rect(bx + 4, by + 9, 24, 20, tile[k % 6]);
+        char l[2] = {apps[k].title[0], 0};
+        text(bx + 12, by + 11, l, 0xffffff, tile[k % 6]);
+        rect(bx + (apps[k].min ? 12 : 8), by + 35, apps[k].min ? 8 : 16, 3, t->accent);
+    }
     /* clock (CMOS RTC): time over date, at the right edge */
     int ch, cm, cd, cmo, cy;
     rtc_now(&ch, &cm, &cd, &cmo, &cy);
@@ -361,10 +382,74 @@ static void menu_draw(void) {
     rect(x + w - 190, y + h - 42, 82, 30, t->menu_hi); text(x + w - 182, y + h - 34, "Restart", t->menu_txt, t->menu_hi);
     rect(x + w - 100, y + h - 42, 90, 30, t->menu_hi); text(x + w - 92, y + h - 34, "Shut down", t->menu_txt, t->menu_hi);
 }
+static void awin_geom(int i, int *x, int *y, int *w, int *h) { *x = apps[i].x; *y = apps[i].y; *w = apps[i].w + 2; *h = apps[i].h + TITLE_H + 1; }
+static void awin_blit(int i, int r0, int r1) { /* client rows [r0, r1) */
+    struct awin *a = &apps[i];
+    for (int r = r0; r < r1; r++) {
+        int sy = a->y + TITLE_H + r;
+        if (sy < 0 || sy >= H) continue;
+        for (int c = 0; c < a->w; c++) {
+            int sx = a->x + 1 + c;
+            if (sx >= 0 && sx < W) fb[(u64)sy * S + sx] = cv(a->buf[r * a->w + c]);
+        }
+    }
+}
+static void awin_draw(int i) {
+    struct awin *a = &apps[i];
+    if (!a->used || a->min) return;
+    const struct theme *t = &TH;
+    int x, y, w, h; awin_geom(i, &x, &y, &w, &h);
+    rect(x, y, w, h, t->frame);
+    rect(x + 1, y + 1, w - 2, TITLE_H - 1, t->title);
+    text(x + 10, y + 7, a->title, t->title_txt, t->title);
+    rect(x + w - 100, y + 14, 10, 1, t->title_txt);
+    for (int k = 0; k < 10; k++) { rect(x + w - 28 + k, y + 9 + k, 1, 1, t->title_txt); rect(x + w - 19 - k, y + 9 + k, 1, 1, t->title_txt); }
+    awin_blit(i, 0, a->h);
+    round_rect_corners(x, y, w, h);
+}
+static void apps_draw(void) { for (int k = 0; k < norder; k++) awin_draw(aorder[k]); }
+static int term_overlaps_app(void) {
+    for (int k = 0; k < NAPP; k++) {
+        if (!apps[k].used || apps[k].min) continue;
+        int x, y, w, h; awin_geom(k, &x, &y, &w, &h);
+        if (x < wx + ww && x + w > wx && y < wy + wh && y + h > wy) return 1;
+    }
+    return 0;
+}
+static void apps_after_term(void) { if (gui_on && win_vis && norder && term_overlaps_app() && can_draw()) apps_draw(); }
+static void order_raise(int i) {
+    int p = -1; for (int k = 0; k < norder; k++) if (aorder[k] == i) p = k;
+    if (p < 0) { aorder[norder++] = i; return; }
+    for (int k = p; k < norder - 1; k++) aorder[k] = aorder[k + 1];
+    aorder[norder - 1] = i;
+}
+static void order_remove(int i) {
+    int p = -1; for (int k = 0; k < norder; k++) if (aorder[k] == i) p = k;
+    if (p < 0) return;
+    for (int k = p; k < norder - 1; k++) aorder[k] = aorder[k + 1];
+    norder--;
+}
+static void aev(int i, int type, int a, int b, int c) {
+    struct awin *w = &apps[i]; int n = (w->qt + 1) % 64;
+    if (n == w->qh) return;
+    w->q[w->qt].type = type; w->q[w->qt].a = a; w->q[w->qt].b = b; w->q[w->qt].c = c; w->qt = n;
+}
+/* animation: an outline moving/growing from rectangle 0 to rectangle 1 (window open/close, start menu, minimise) */
+static void anim_rect(int x0, int y0, int w0, int h0, int x1, int y1, int w1, int h1) {
+    if (!gui_on) return;
+    const int steps = 7;
+    for (int s = 1; s <= steps; s++) {
+        int x = x0 + (x1 - x0) * s / steps, y = y0 + (y1 - y0) * s / steps, w = w0 + (w1 - w0) * s / steps, h = h0 + (h1 - h0) * s / steps;
+        if (w < 4 || h < 4) continue;
+        u64 e = uptime_ms() + 9; while (uptime_ms() < e) cpu_relax();
+        rect(x, y, w, 2, TH.accent); rect(x, y + h - 2, w, 2, TH.accent); rect(x, y, 2, h, TH.accent); rect(x + w - 2, y, 2, h, TH.accent);
+    }
+}
 static void desktop_draw(void) {
     if (gui_on) desk_rect(0, 0, W, H);
     bar_draw();
     window_draw();
+    apps_draw();
     menu_draw();
 }
 static void place_window(int nx, int ny) {
@@ -783,12 +868,38 @@ static void click(int x, int y) {
     if (y >= by && y < by + TB_H) {
         if (x >= sx - 2 && x < sx + sw - 2) menu_toggle();
         else if (x >= tx - 2 && x < tx + 34) {
+            if (!win_vis) anim_rect(tx, by, 30, 30, wx, wy, ww, wh); else anim_rect(wx, wy, ww, wh, tx, by, 30, 30);
             win_vis = !win_vis;
+            if (win_vis) app_focus = -1;
             desktop_draw();
             if (win_vis) caret(1);
+        } else {
+            for (int k = 0, n = 0; k < NAPP; k++) {
+                if (!apps[k].used) continue;
+                int bx = tx + 40 * (++n);
+                if (x < bx - 2 || x >= bx + 34) continue;
+                if (apps[k].min || app_focus != k) { if (apps[k].min) anim_rect(bx, by, 30, 30, apps[k].x, apps[k].y, apps[k].w + 2, apps[k].h + TITLE_H + 1); apps[k].min = 0; order_raise(k); app_focus = k; }
+                else { anim_rect(apps[k].x, apps[k].y, apps[k].w + 2, apps[k].h + TITLE_H + 1, bx, by, 30, 30); apps[k].min = 1; app_focus = -1; }
+                desktop_draw();
+                return;
+            }
         }
         return;
     }
+    for (int z = norder - 1; z >= 0; z--) { /* app windows, topmost first */
+        int k = aorder[z];
+        struct awin *a = &apps[k];
+        int ax, ay, aw, ah; awin_geom(k, &ax, &ay, &aw, &ah);
+        if (!a->used || a->min || x < ax || x >= ax + aw || y < ay || y >= ay + ah) continue;
+        if (app_focus != k || z != norder - 1) { order_raise(k); app_focus = k; desktop_draw(); }
+        if (y < ay + TITLE_H) {
+            if (x >= ax + aw - 36) { int ow = a->owner; anim_rect(ax, ay, aw, ah, ax + aw / 2, ay + ah / 2, 4, 4); aev(k, 3, 0, 0, 0); gui_win_close(k); if (ow > 1) kill_task_group(ow, SIGTERM); }
+            else if (x >= ax + aw - 108 && x < ax + aw - 72) { anim_rect(ax, ay, aw, ah, W / 2, by, 30, 30); a->min = 1; app_focus = -1; desktop_draw(); }
+            else { adrag = k; adx = x - ax; ady = y - ay; }
+        } else { acap = k; alastx = -1; aev(k, 1, x - ax - 1, y - ay - TITLE_H, 1); }
+        return;
+    }
+    if (win_vis && x >= wx && x < wx + ww && y >= wy && y < wy + wh && app_focus >= 0) { app_focus = -1; desktop_draw(); caret(1); }
     if (win_vis && x >= wx && x < wx + ww && y >= wy && y < wy + TITLE_H) {
         if (x >= wx + ww - 36 || (x >= wx + ww - 108 && x < wx + ww - 72)) {
             if (x >= wx + ww - 36) tty_hangup(); /* X: close the terminal's programs, tkinit starts a fresh shell */
@@ -817,6 +928,25 @@ void gui_mouse(int dx, int dy, int btn) {
         if (k >= mcnt) k = -1;
         if (k != mhover) { mhover = k; menu_draw(); }
     }
+    if (adrag >= 0 && apps[adrag].used) {
+        if (btn & 1) {
+            int nx = mx - adx, ny = my - ady;
+            if (ny < wa_y0()) ny = wa_y0();
+            if (ny > wa_y1() - 40) ny = wa_y1() - 40;
+            if (nx != apps[adrag].x || ny != apps[adrag].y) { apps[adrag].x = nx; apps[adrag].y = ny; desktop_draw(); }
+        } else adrag = -1;
+    } else adrag = -1;
+    if (acap >= 0 && apps[acap].used) { /* button held inside an app window: motion and release go to it */
+        int ax, ay, aw, ah; awin_geom(acap, &ax, &ay, &aw, &ah);
+        int cx2 = mx - ax - 1, cy2 = my - ay - TITLE_H;
+        if (cx2 != alastx || cy2 != alasty || !(btn & 1)) aev(acap, 1, cx2, cy2, btn & 1);
+        alastx = cx2; alasty = cy2;
+        if (!(btn & 1)) acap = -1;
+    } else if (app_focus >= 0 && apps[app_focus].used && !apps[app_focus].min) { /* hover */
+        int ax, ay, aw, ah; awin_geom(app_focus, &ax, &ay, &aw, &ah);
+        int cx2 = mx - ax - 1, cy2 = my - ay - TITLE_H;
+        if (cx2 >= 0 && cy2 >= 0 && cx2 < apps[app_focus].w && cy2 < apps[app_focus].h && (cx2 != alastx || cy2 != alasty)) { aev(app_focus, 1, cx2, cy2, 0); alastx = cx2; alasty = cy2; }
+    }
     if (!(btn & 1)) { if (drag && drag_pend) drag_apply(); drag = 0; }
     if (drag) {
         drag_tx = mx - dgx; drag_ty = my - dgy;
@@ -825,6 +955,7 @@ void gui_mouse(int dx, int dy, int btn) {
     mouse_show();
 }
 void gui_wheel(int d) {
+    if (gui_on && d && !menu_open && app_focus >= 0 && apps[app_focus].used) { aev(app_focus, 4, d, 0, 0); return; }
     if (!gui_on || !menu_open || !d) return;
     int xx, yy, w, h, rv;
     menu_geom(&xx, &yy, &w, &h, &rv);
@@ -842,6 +973,76 @@ void gui_hold_set(int on) { /* a Linux GUI program (X server) owns the screen: s
     if (!gui_on) return;
     if (on) { gui_hold = 1; mouse_hide(); return; }
     if (gui_hold) { gui_hold = 0; gui_refresh(); }
+}
+
+/* ---- window API (syscalls 1030-1034) ---- */
+int gui_win_create(int w, int h, const char *title, int owner) {
+    if (!gui_on) return -19;
+    if (w < 64 || h < 48) return -22;
+    if (w > W - 40) w = W - 40;
+    if (h > wa_y1() - wa_y0() - TITLE_H - 20) h = wa_y1() - wa_y0() - TITLE_H - 20;
+    int i = -1;
+    for (int k = 0; k < NAPP; k++) if (!apps[k].used) { i = k; break; }
+    if (i < 0) return -24;
+    u32 *b = kmalloc((u64)w * h * 4);
+    if (!b) return -12;
+    for (u64 k = 0; k < (u64)w * h; k++) b[k] = 0xf0f0f0;
+    struct awin *a = &apps[i];
+    memset(a, 0, sizeof *a);
+    a->used = 1; a->owner = owner; a->w = w; a->h = h; a->buf = b;
+    strncpy0(a->title, title, sizeof a->title);
+    int n = 0; for (int k = 0; k < NAPP; k++) if (apps[k].used) n++;
+    int x = (W - w - 2) / 2 + 24 * ((n - 1) % 5), y = wa_y0() + (wa_y1() - wa_y0() - h - TITLE_H - 1) / 2 + 24 * ((n - 1) % 5);
+    if (x < 0) x = 0;
+    if (y < wa_y0()) y = wa_y0();
+    a->x = x; a->y = y;
+    order_raise(i); app_focus = i;
+    mouse_hide();
+    anim_rect(x + w / 2, y + h / 2, 8, 8, x, y, w + 2, h + TITLE_H + 1);
+    desktop_draw();
+    mouse_show();
+    return i;
+}
+int gui_win_present(int i, u64 ubuf, int y0, int y1, int owner) {
+    if (i < 0 || i >= NAPP || !apps[i].used || apps[i].owner != owner) return -22;
+    struct awin *a = &apps[i];
+    if (y0 < 0) y0 = 0;
+    if (y1 > a->h) y1 = a->h;
+    if (y1 <= y0) return 0;
+    if (copy_from_user(a->buf + (u64)y0 * a->w, ubuf + (u64)y0 * a->w * 4, (u64)(y1 - y0) * a->w * 4)) return -14;
+    if (a->min || gui_hold) return 0;
+    mouse_hide();
+    awin_blit(i, y0, y1);
+    int p = 0; for (int k = 0; k < norder; k++) if (aorder[k] == i) p = k;
+    for (int k = p + 1; k < norder; k++) awin_draw(aorder[k]);  /* windows above this one cover it again */
+    if (menu_open) menu_draw();
+    mouse_show();
+    return 0;
+}
+int gui_win_event(int i, u64 uout, int owner) {
+    if (i < 0 || i >= NAPP || !apps[i].used || apps[i].owner != owner) return -22;
+    struct awin *a = &apps[i];
+    if (a->qh == a->qt) return 0;
+    struct gev e = a->q[a->qh]; a->qh = (a->qh + 1) % 64;
+    if (copy_to_user(uout, &e, sizeof e)) return -14;
+    return 1;
+}
+int gui_win_size(int i, int owner) { if (i < 0 || i >= NAPP || !apps[i].used || apps[i].owner != owner) return -22; return (apps[i].w << 16) | apps[i].h; }
+void gui_win_close(int i) {
+    if (i < 0 || i >= NAPP || !apps[i].used) return;
+    kfree(apps[i].buf);
+    apps[i].used = 0; apps[i].buf = NULL;
+    order_remove(i);
+    if (app_focus == i) app_focus = norder ? aorder[norder - 1] : -1;
+    if (acap == i) acap = -1;
+    if (adrag == i) adrag = -1;
+    if (gui_on) { mouse_hide(); desktop_draw(); mouse_show(); caret(1); }
+}
+void gui_win_cleanup(int owner) { for (int k = 0; k < NAPP; k++) if (apps[k].used && apps[k].owner == owner) gui_win_close(k); }
+int gui_key_hook(int c) { /* the focused app window gets the keyboard instead of the terminal */
+    if (!gui_on || app_focus < 0 || !apps[app_focus].used || apps[app_focus].min) return 0;
+    aev(app_focus, 2, c & 0xFF, 0, 0);
+    return 1;
 }
 
 static u64 last_bar;

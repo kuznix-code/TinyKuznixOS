@@ -73,6 +73,7 @@ static void flush_line(void) {
 }
 
 void tty_input(int c) {
+    if (gui_key_hook(c)) return; /* a focused app window (desktop) takes the key */
     u8 ch = (u8)c;
     if (tio.iflag & ICRNL) { if (ch == '\r') ch = '\n'; }
     else if ((tio.iflag & IGNCR) && ch == '\r') return;
