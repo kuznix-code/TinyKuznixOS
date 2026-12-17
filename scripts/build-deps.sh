@@ -272,14 +272,22 @@ build_fastfetch() {
   livelog fastfetch-cfg fastfetch
   tb=$(fetch "$url")
   src=$(unpack "$tb" fastfetch)
-  (cd "$src" && cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_COMPILER="$CC" -DBUILD_SHARED_LIBS=OFF \
+  # DRM=OFF first; some fastfetch releases call ffDrmDetect*() from gpu_linux.c even then and fail to compile, so retry with DRM=ON
+  # (DRM support only reads /dev/dri through kernel headers, nothing extra is linked)
+  ff_try() { # ff_try ON|OFF
+    rm -rf build
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_C_COMPILER="$CC" -DBUILD_SHARED_LIBS=OFF \
       -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic" -DBUILD_FLASHFETCH=OFF -DBUILD_TESTS=OFF \
-      -DENABLE_VULKAN=OFF -DENABLE_WAYLAND=OFF -DENABLE_XCB_RANDR=OFF -DENABLE_XRANDR=OFF -DENABLE_DRM=OFF -DENABLE_GIO=OFF \
+      -DENABLE_VULKAN=OFF -DENABLE_WAYLAND=OFF -DENABLE_XCB_RANDR=OFF -DENABLE_XRANDR=OFF -DENABLE_DRM="$1" -DENABLE_GIO=OFF \
       -DENABLE_DCONF=OFF -DENABLE_DBUS=OFF -DENABLE_SQLITE3=OFF -DENABLE_RPM=OFF -DENABLE_IMAGEMAGICK6=OFF -DENABLE_IMAGEMAGICK7=OFF \
       -DENABLE_CHAFA=OFF -DENABLE_ZLIB=OFF -DENABLE_EGL=OFF -DENABLE_GLX=OFF -DENABLE_OPENCL=OFF -DENABLE_PULSE=OFF \
       -DENABLE_DDCUTIL=OFF -DENABLE_ELF=OFF -DENABLE_LIBZFS=OFF -DENABLE_FREETYPE=OFF >"$WORK/fastfetch-cfg.log" 2>&1 &&
-      cmake --build build -j"$JOBS" --target fastfetch >"$WORK/fastfetch.log" 2>&1 || { tail -30 "$WORK/fastfetch.log" "$WORK/fastfetch-cfg.log" >&2; exit 1; }
-      mkdir -p "$OUT/usr/bin" && install -m 755 -s build/fastfetch "$OUT/usr/bin/fastfetch")
+      cmake --build build -j"$JOBS" --target fastfetch >"$WORK/fastfetch.log" 2>&1
+  }
+  (cd "$src" &&
+   { ff_try OFF || { warn "fastfetch failed with ENABLE_DRM=OFF, retrying with ENABLE_DRM=ON"; ff_try ON; } ||
+     { for l in fastfetch-cfg fastfetch; do tail -n 30 "$WORK/$l.log" >&2; done; exit 1; }; } &&
+   mkdir -p "$OUT/usr/bin" && install -m 755 -s build/fastfetch "$OUT/usr/bin/fastfetch")
   [ -x "$OUT/usr/bin/fastfetch" ] || return 1
   showlog fastfetch-cfg fastfetch
   mark fastfetch
