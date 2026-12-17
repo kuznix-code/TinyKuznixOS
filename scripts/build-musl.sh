@@ -10,20 +10,34 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   if [ -n "${MUSL_TARBALL:-}" ]; then
     mkdir -p "$SRC/musl" && tar -xf "$MUSL_TARBALL" -C "$SRC/musl" --strip-components=1
   else
+    # git.musl-libc.org often resets connections; fall back to the GitHub mirror, then the release tarball
+    MIRRORS="https://git.musl-libc.org/git/musl https://github.com/bminor/musl.git"
     VER=${MUSL_VERSION:-}
     if [ -z "$VER" ]; then
-      VER=$(git ls-remote --tags --refs https://git.musl-libc.org/git/musl 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+      for m in $MIRRORS; do
+        VER=$(git ls-remote --tags --refs "$m" 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+        [ -n "$VER" ] && break
+      done
       [ -n "$VER" ] || VER=v1.2.5
     fi
     echo "musl $VER" >&2
-    for i in 1 2 3 4; do
-      rm -rf "$SRC/musl"
-      git clone -q --depth 1 --branch "$VER" https://git.musl-libc.org/git/musl "$SRC/musl" && break
-      [ $i = 4 ] && { echo "could not fetch musl" >&2; exit 1; }
-      sleep 10
+    got=0
+    for i in 1 2; do
+      for m in $MIRRORS; do
+        rm -rf "$SRC/musl"
+        if git clone -q --depth 1 --branch "$VER" "$m" "$SRC/musl"; then got=1; break 2; fi
+        echo "musl: $m failed, trying the next mirror" >&2
+      done
+      sleep 5
     done
+    if [ $got = 0 ]; then
+      rm -rf "$SRC/musl"; mkdir -p "$SRC/musl"
+      T="$SRC/musl.tar.gz"
+      curl -fL --retry 3 -o "$T" "https://musl.libc.org/releases/musl-${VER#v}.tar.gz" &&
+        tar -xf "$T" -C "$SRC/musl" --strip-components=1 || { echo "could not fetch musl (try MUSL_TARBALL=/path/musl-${VER#v}.tar.gz)" >&2; exit 1; }
+    fi
   fi
-  (cd "$SRC/musl" &&
+ (cd "$SRC/musl" &&
    CC=gcc CFLAGS="-O2 -march=x86-64 -mtune=generic" ./configure --prefix="$PREFIX" --disable-shared >/dev/null &&
    make -j"$(nproc)" >/dev/null && make install >/dev/null)
   # kernel headers for programs that include <linux/...> (same trick as Debian's musl-tools)
