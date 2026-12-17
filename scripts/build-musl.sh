@@ -10,13 +10,13 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   if [ -n "${MUSL_TARBALL:-}" ]; then
     mkdir -p "$SRC/musl" && tar -xf "$MUSL_TARBALL" -C "$SRC/musl" --strip-components=1
   else
-    # git.musl-libc.org often resets connections; fall back to the release tarball
-    MIRRORS="https://git.musl-libc.org/git/musl"
+    # git.musl-libc.org often resets connections; GitHub's mirror first (git.musl-libc.org is unreachable from GitHub Actions), then the release tarball
+    MIRRORS="https://github.com/bminor/musl.git https://git.musl-libc.org/git/musl"
     export GIT_TERMINAL_PROMPT=0   # never ask for a username
     VER=${MUSL_VERSION:-}
     if [ -z "$VER" ]; then
       for m in $MIRRORS; do
-        VER=$(git ls-remote --tags --refs "$m" 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+        VER=$(timeout 60 git ls-remote --tags --refs "$m" 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
         [ -n "$VER" ] && break
       done
       [ -n "$VER" ] || VER=v1.2.5
@@ -26,7 +26,7 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
     for i in 1 2; do
       for m in $MIRRORS; do
         rm -rf "$SRC/musl"
-        if git clone -q --depth 1 --branch "$VER" "$m" "$SRC/musl"; then got=1; break 2; fi
+        if timeout 180 git clone -q --depth 1 --branch "$VER" "$m" "$SRC/musl"; then got=1; break 2; fi
         echo "musl: $m failed, trying the next mirror" >&2
       done
       sleep 5

@@ -26,13 +26,13 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARCH=${ARCH:-amd64}
 [ "$ARCH" = amd64 ] || { echo "build-deps: only ARCH=amd64 userland is supported (arm64/i686 are kernel boot paths only, see docs/PORTING.md)" >&2; exit 1; }
-DEPS=${DEPS:-$ROOT/build/deps/$ARCH}
+DEPSDIR=${DEPSDIR:-$ROOT/build/deps/$ARCH}
 DL=${DL:-$ROOT/build/dl}
-WORK=$DEPS/work
-PREFIX=$DEPS/prefix
-OUT=$DEPS/rootfs
+WORK=$DEPSDIR/work
+PREFIX=$DEPSDIR/prefix
+OUT=$DEPSDIR/rootfs
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 2)}
-mkdir -p "$DL" "$WORK" "$PREFIX" "$OUT" "$DEPS/stamps"
+mkdir -p "$DL" "$WORK" "$PREFIX" "$OUT" "$DEPSDIR/stamps"
 
 BUSYBOX_VERSION=${BUSYBOX_VERSION:-1.38.0}
 APK_VERSION=${APK_VERSION:-v3.0.8}
@@ -73,8 +73,8 @@ showlog() {
   done
 }
 warn() { printf 'build-deps: warning: %s\n' "$*" >&2; }
-done_() { [ -f "$DEPS/stamps/$1" ]; }
-mark() { : > "$DEPS/stamps/$1"; }
+done_() { [ -f "$DEPSDIR/stamps/$1" ]; }
+mark() { : > "$DEPSDIR/stamps/$1"; }
 
 # fetch URL|PATH -> prints the local file name (cached in $DL)
 # *_TARBALL is an alias of *_URL (a local file)
@@ -110,7 +110,7 @@ unpack() {
 # ---------------------------------------------------------------- musl
 MUSLCC=${MUSL_CC:-}
 build_musl() {
-  [ -n "$MUSLCC" ] || MUSLCC=$("$ROOT/scripts/build-musl.sh" "$DEPS/musl")
+  [ -n "$MUSLCC" ] || MUSLCC=$("$ROOT/scripts/build-musl.sh" "$DEPSDIR/musl")
 }
 
 export_flags() {
@@ -327,4 +327,4 @@ for c in $COMPONENTS; do
   esac
 done
 say "done: $OUT"
-[ -z "$MUSLCC" ] || printf '%s\n' "$MUSLCC" > "$DEPS/musl-gcc.path"
+[ -z "$MUSLCC" ] || printf '%s\n' "$MUSLCC" > "$DEPSDIR/musl-gcc.path"

@@ -32,7 +32,7 @@ FW    ?= $(patsubst "%",%,$(CONFIG_FIRMWARE_FILES))
 # build configuration: `make menuconfig` (or `make defconfig`) writes .config; every CONFIG_* not set to "n" is enabled
 -include .config
 cfg = $(if $(filter n,$(CONFIG_$(1))),0,1)
-CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_VIRTIO_NET DRV_USB DRV_USB_NET DRV_BLK DESK_BFDI_THEME DESK_WIN11_THEME DESK_APPMENU SOUND SOUND_STARTUP SOUND_SHUTDOWN LINUX_GUI,-DCONFIG_$(o)=$(call cfg,$(o)))
+CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_RTL8169 DRV_VIRTIO_NET DRV_USB DRV_USB_NET DRV_BLK DESK_BFDI_THEME DESK_WIN11_THEME DESK_APPMENU SOUND SOUND_STARTUP SOUND_SHUTDOWN LINUX_GUI,-DCONFIG_$(o)=$(call cfg,$(o)))
 # server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
 MODE    ?= $(if $(filter y,$(CONFIG_MODE_DESKTOP)),desktop,server)
 PACKS   ?= $(patsubst "%",%,$(CONFIG_PACKS))
