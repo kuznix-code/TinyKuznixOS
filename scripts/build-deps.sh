@@ -124,7 +124,7 @@ build_zlib() {
   export_flags
   tb=$(fetch "${ZLIB_URL:-https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz}")
   src=$(unpack "$tb" zlib)
-  (cd "$src" && CC="$CC" ./configure --static --prefix="$PREFIX" >/dev/null && make -j"$JOBS" >/dev/null && make install >/dev/null)
+  (cd "$src" && CC="$CC" ./configure --static --prefix="$PREFIX" && make -j"$JOBS" && make install ) >"$WORK/zlib.log" 2>&1 || { echo "build-deps: zlib failed, last lines of $WORK/zlib.log:" >&2; tail -40 "$WORK/zlib.log" >&2; exit 1; }
   mark zlib
 }
 
@@ -135,8 +135,8 @@ build_openssl() {
   export_flags
   tb=$(fetch "${OPENSSL_URL:-https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz}")
   src=$(unpack "$tb" openssl)
-  (cd "$src" && CC="$CC" ./Configure linux-x86_64 no-shared no-asm no-tests no-apps no-docs no-dso no-engine no-afalgeng no-async \
-      --prefix="$PREFIX" --libdir=lib -static -Os >/dev/null && make -j"$JOBS" build_libs >/dev/null && make install_dev >/dev/null)
+  (cd "$src" && CC="$CC" ./Configure linux-x86_64 no-shared no-asm no-tests no-dso no-engine no-afalgeng no-async \
+      --prefix="$PREFIX" --libdir=lib -static -Os && make -j"$JOBS" build_libs && make install_dev ) >"$WORK/openssl.log" 2>&1 || { echo "build-deps: openssl failed, last lines of $WORK/openssl.log:" >&2; tail -40 "$WORK/openssl.log" >&2; exit 1; }
   mark openssl
 }
 
@@ -185,7 +185,7 @@ build_ncurses() {
   (cd "$src" && ./configure --prefix="$PREFIX" --without-shared --without-debug --without-ada --without-cxx --without-cxx-binding \
       --without-manpages --without-progs --without-tests --enable-widec --without-gpm --disable-stripping --enable-overwrite \
       --with-default-terminfo-dir=/usr/share/terminfo --with-terminfo-dirs=/usr/share/terminfo:/etc/terminfo:/lib/terminfo \
-      --with-fallbacks=linux,vt100,xterm,xterm-256color,screen,screen-256color >/dev/null && make -j"$JOBS" >/dev/null && make install.libs install.includes >/dev/null)
+      --with-fallbacks=linux,vt100,xterm,xterm-256color,screen,screen-256color && make -j"$JOBS" && make install.libs install.includes ) >"$WORK/ncurses.log" 2>&1 || { echo "build-deps: ncurses failed, last lines of $WORK/ncurses.log:" >&2; tail -40 "$WORK/ncurses.log" >&2; exit 1; }
   mark ncurses
 }
 
@@ -205,9 +205,9 @@ build_nano() {
   src=$(unpack "$tb" nano)
   (cd "$src" && NCURSESW_CFLAGS="-I$PREFIX/include" NCURSESW_LIBS="-L$PREFIX/lib -lncursesw" \
       ./configure --prefix=/usr --sysconfdir=/etc --disable-nls --disable-speller --disable-libmagic --enable-utf8 \
-      --disable-dependency-tracking >/dev/null && make -j"$JOBS" >/dev/null &&
+      --disable-dependency-tracking && make -j"$JOBS" &&
       mkdir -p "$OUT/usr/bin" "$OUT/usr/share/nano" && install -m 755 -s src/nano "$OUT/usr/bin/nano" &&
-      cp syntax/*.nanorc "$OUT/usr/share/nano/" 2>/dev/null; true)
+      cp syntax/*.nanorc "$OUT/usr/share/nano/" 2>/dev/null; true ) >"$WORK/nano.log" 2>&1 || { echo "build-deps: nano failed, last lines of $WORK/nano.log:" >&2; tail -40 "$WORK/nano.log" >&2; exit 1; }
   [ -x "$OUT/usr/bin/nano" ] || return 1
   mkdir -p "$OUT/etc"
   { echo 'set tabsize 4'; echo 'include "/usr/share/nano/*.nanorc"'; } > "$OUT/etc/nanorc"
