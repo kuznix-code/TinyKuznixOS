@@ -28,6 +28,8 @@
 
 static u64 tsc_us;
 extern int g_i2c_hid_off;
+extern int g_i2c_hid_addr;     /* /etc/tk.conf: i2c_hid_addr=0x15 forces the device address */
+extern u64 g_i2c_hid_base;     /* /etc/tk.conf: i2c_hid_base=0xFEDC2000 forces the controller base */
 
 static inline u32 rd(u64 b, int o) { return *(volatile u32 *)(b + (u64)o); }
 static inline void wr(u64 b, int o, u32 v) { *(volatile u32 *)(b + (u64)o) = v; }
@@ -144,7 +146,12 @@ static int try_controller(u64 b) {
     static const u8 addrs[] = {0x15, 0x2c, 0x2a, 0x10, 0x20, 0x38, 0x4b, 0x50, 0x5d, 0x1a};
     if (!dw_present(b)) return 0;
     kprintf("i2c-hid: DesignWare controller at %llx\n", (unsigned long long)b);
-    for (unsigned i = 0; i < sizeof addrs; i++) if (hid_probe(b, addrs[i])) return 1;
+    if (g_i2c_hid_addr > 0) { if (hid_probe(b, g_i2c_hid_addr)) return 1; }
+    else for (unsigned i = 0; i < sizeof addrs; i++) if (hid_probe(b, addrs[i])) return 1;
+    /* diagnostics: which addresses ACK at all? (a 1-byte read of each) - helps to find the touchpad's address on a new laptop */
+    { char line[200]; int n = 0; u8 d;
+      for (int a = 0x08; a < 0x78 && n < 180; a++) if (!dw_xfer(b, a, 0, 0, &d, 1)) n += ksnprintf(line + n, sizeof line - n, " 0x%x", a);
+      if (n) kprintf("i2c-hid: addresses answering on %llx:%s (no HID descriptor found; try i2c_hid_addr=ADDR in /etc/tk.conf)\n", (unsigned long long)b, line); }
     dw_enable(b, 0);
     return 0;
 }
@@ -152,6 +159,7 @@ static int try_controller(u64 b) {
 void i2c_hid_init(u64 tsc_per_ms) {
     if (g_i2c_hid_off) return;
     tsc_us = tsc_per_ms / 1000; if (!tsc_us) tsc_us = 1000;
+    if (g_i2c_hid_base) { vm_map_mmio(g_i2c_hid_base, 0x1000); if (try_controller(g_i2c_hid_base)) have_dev = 1; }
     static const u64 amd[] = {0xFEDC2000ULL, 0xFEDC3000ULL, 0xFEDC4000ULL, 0xFEDC5000ULL, 0xFEDC6000ULL, 0xFEDCB000ULL, 0xFEDC1000ULL, 0xFEDCC000ULL};
     for (unsigned i = 0; i < sizeof amd / sizeof *amd && !have_dev; i++) {
         vm_map_mmio(amd[i], 0x1000);

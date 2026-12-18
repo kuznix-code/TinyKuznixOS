@@ -31,6 +31,23 @@ static struct nic nic_r;
 #define R32(o) (*(volatile u32 *)(mm + (o)))
 static void ms(u64 n) { u64 e = uptime_us() + n * 1000; while (uptime_us() < e) __asm__ volatile("pause"); }
 
+/* MDIO via PHYAR (0x60): write = bit31 set, read = bit31 becomes 1 when data is valid */
+static u16 phy_rd(int reg) {
+    R32(0x60) = (u32)reg << 16;
+    for (int i = 0; i < 20; i++) { ms(1); if (R32(0x60) & 0x80000000u) break; }
+    return (u16)R32(0x60);
+}
+static void phy_wr(int reg, u16 v) {
+    R32(0x60) = 0x80000000u | ((u32)reg << 16) | v;
+    for (int i = 0; i < 20; i++) { ms(1); if (!(R32(0x60) & 0x80000000u)) break; }
+}
+/* power the PHY up and restart autonegotiation (10/100/1000, full+half) so the link comes up without a driver from the OS */
+static void phy_autoneg(void) {
+    phy_wr(0x1F, 0);                    /* page 0 */
+    phy_wr(4, 0x01E1);                  /* advertise 10/100 half+full */
+    phy_wr(9, 0x0300);                  /* advertise 1000 half+full */
+    phy_wr(0, 0x1200);                  /* autoneg enable + restart, power-down cleared */
+}
 static int r_link(void) { return (R8(R_PHYSTATUS) & 2) != 0; }
 static int r_tx(const void *frame, u32 len) {
     if (len > 1514) return -1;
@@ -98,6 +115,9 @@ void rtl8169_init(void) {
     R16(R_IMR) = 0;                                   /* polled */
     R16(R_ISR) = 0xFFFF;
     R8(R_9346CR) = 0x00;
+    phy_autoneg();
+    for (int i = 0; i < 300 && !r_link(); i++) ms(10);   /* up to ~3 s for the link, so DHCP right after boot has a chance */
+    kprintf("rtl8169: %02x:%02x:%02x:%02x:%02x:%02x link %s\n", nic_r.mac[0], nic_r.mac[1], nic_r.mac[2], nic_r.mac[3], nic_r.mac[4], nic_r.mac[5], r_link() ? "up" : "down");
     rx_next = 0; tx_next = 0;
     memcpy(nic_r.name, "eth0", 5);
     nic_r.link_up = r_link; nic_r.tx = r_tx; nic_r.poll = r_poll;

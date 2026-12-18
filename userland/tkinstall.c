@@ -961,7 +961,8 @@ static int dechunk(const char *file) {
     o = b; long i = 0, w = 0;
     while (i < n) {
         char *end; unsigned long sz = strtoul((char *)b + i, &end, 16);
-        while (i < n && b[i] != '\n') i++; i++;
+        while (i < n && b[i] != '\n') i++;
+        i++;
         if (!sz) break;
         if (i + (long)sz > n) { free(o); return -1; }
         memmove(o + w, b + i, sz); w += sz; i += sz + 2; (void)end;
