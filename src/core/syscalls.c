@@ -66,6 +66,18 @@ s64 tk_syscall_dispatch(struct regs *r) {
 #else
         return -ENOSYS;
 #endif
+#if TK_DESKTOP
+    case 1030: { /* win_create(w, h, title): app window with a w*h 0x00RRGGBB surface; returns its id */
+        char tt[32]; int n = 0;
+        while (n < 31) { char ch; if (copy_from_user(&ch, A2 + n, 1)) return -EFAULT; if (!ch) break; tt[n++] = ch; }
+        tt[n] = 0;
+        return gui_win_create((int)A0, (int)A1, tt, current->tgid, (int)A3);
+    }
+    case 1031: return gui_win_present((int)A0, A1, (int)A2, (int)A3, current->tgid); /* win_present(id, pixels, y0, y1) */
+    case 1032: return gui_win_event((int)A0, A1, current->tgid);                      /* win_event(id, struct {s32 type,a,b,c} *) -> 1/0 */
+    case 1034: return gui_win_size((int)A0, current->tgid);                           /* win_size(id) -> (w << 16) | h of the (possibly clamped) surface */
+    case 1033: if ((int)A0 >= 0) { gui_win_close((int)A0); } return 0;                  /* win_close(id) */
+#endif
     case 1014: gui_hold_set((int)A0); return 0; /* a Linux GUI program owns the screen (1) / hands it back (0) */
     case 1015: { /* sound_play(pcm, bytes, rate, channels): 16-bit PCM, asynchronous */
         if (A1 < 128 || A1 > (1u << 20)) return -EINVAL;

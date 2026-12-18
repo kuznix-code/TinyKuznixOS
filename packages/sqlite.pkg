@@ -1,0 +1,6 @@
+PKG_VERSION=3450300
+PKG_URL=https://www.sqlite.org/2024/sqlite-autoconf-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=Languages
+PKG_DESC="SQLite shell"
+PKG_OPTS="--disable-readline"

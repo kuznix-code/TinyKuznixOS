@@ -1,0 +1,6 @@
+PKG_VERSION=2.13.2
+PKG_URL=https://download.savannah.gnu.org/releases/freetype/freetype-$PKG_VERSION.tar.xz
+PKG_DEPS="zlib libpng"
+PKG_GROUP=Graphics
+PKG_DESC="Font rendering library"
+PKG_OPTS="--with-harfbuzz=no --with-brotli=no --with-bzip2=no"

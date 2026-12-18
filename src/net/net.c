@@ -492,7 +492,10 @@ void net_init(void) {
 #if CONFIG_DRV_E1000
     e1000_init();
 #endif
-    if (!nic) { boot_warn("Network: no supported network card (virtio-net, e1000, USB tethering)"); return; }
+#if CONFIG_DRV_RTL8169
+    rtl8169_init();
+#endif
+    if (!nic) { boot_warn("Network: no supported network card (virtio-net, e1000, RTL8169, USB tethering)"); return; }
     net_pending = 0;
     net_configure();
 }

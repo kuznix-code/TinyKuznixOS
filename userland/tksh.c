@@ -176,7 +176,21 @@ static int read_line(char *buf, int max, const char *prompt) {
     return n;
 }
 
+/* tksh is the interactive shell (and /bin/sh).  It only understands simple command lines, so everything that is not an interactive
+ * session - `sh script`, `sh -c ...`, scripts piped into it, `#!/bin/sh` scripts such as apk's package triggers - is handed to busybox
+ * ash when the image has busybox.  TKSH_NATIVE=1 forces tksh itself. */
+static void delegate_to_ash(int argc, char **argv) {
+    if (getenv("TKSH_NATIVE") || access("/bin/busybox", X_OK)) return;
+    char **na = malloc(sizeof(char *) * ((size_t)argc + 2));
+    if (!na) return;
+    na[0] = "ash";
+    for (int i = 1; i < argc; i++) na[i] = argv[i];
+    na[argc] = NULL;
+    execv("/bin/busybox", na);
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 || !isatty(0)) delegate_to_ash(argc, argv);
     signal(SIGINT, SIG_IGN); signal(SIGQUIT, SIG_IGN); signal(SIGTSTP, SIG_IGN); signal(SIGTTOU, SIG_IGN);
     if (!getenv("PATH")) setenv("PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", 1);
     if (!getenv("HOME")) setenv("HOME", "/", 1);

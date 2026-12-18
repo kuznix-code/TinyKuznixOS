@@ -583,6 +583,7 @@ __attribute__((noreturn)) void do_exit(int status) {
     }
     vfork_release(t);
     int leader = t->tid == t->tgid;
+    if (leader) gui_win_cleanup(t->tgid); /* windows of an exiting program close with it */
     files_put(t->files); t->files = NULL;
     fs_put(t->fs); t->fs = NULL;
     {

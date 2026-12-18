@@ -69,6 +69,7 @@ static int cpmv(int c, char **v, int mv) {
 static int a_cp(int c, char **v) { return cpmv(c, v, 0); }
 static int a_mv(int c, char **v) { return cpmv(c, v, 1); }
 static int a_ln(int c, char **v) { int s = c > 1 && !strcmp(v[1], "-s"); if (c - s < 3) return 1; return (s ? symlink(v[2], v[3]) : link(v[1], v[2])) ? err("ln", v[c - 1]) : 0; }
+static int a_chmod(int c, char **v) { if (c < 3) { fprintf(stderr, "usage: chmod OCTAL|+x|-x FILE...\n"); return 1; } int rc = 0; for (int i = 2; i < c; i++) { struct stat st; if (stat(v[i], &st)) { rc = err("chmod", v[i]); continue; } mode_t m; if (!strcmp(v[1], "+x")) m = st.st_mode | 0111; else if (!strcmp(v[1], "-x")) m = st.st_mode & ~(mode_t)0111; else m = (mode_t)strtoul(v[1], NULL, 8); if (chmod(v[i], m & 07777)) rc = err("chmod", v[i]); } return rc; }
 static int a_touch(int c, char **v) { int rc = 0; for (int i = 1; i < c; i++) { int f = open(v[i], O_WRONLY | O_CREAT, 0644); if (f < 0) rc = err("touch", v[i]); else close(f); } return rc; }
 static int a_uname(int c, char **v) { struct utsname u; uname(&u); if (c > 1 && !strcmp(v[1], "-a")) printf("%s %s %s %s %s\n", u.sysname, u.nodename, u.release, u.version, u.machine); else if (c > 1 && !strcmp(v[1], "-r")) puts(u.release); else if (c > 1 && !strcmp(v[1], "-m")) puts(u.machine); else puts(u.sysname); return 0; }
 static int a_hostname(int c, char **v) { char b[64]; if (c > 1) return sethostname(v[1], strlen(v[1])) ? 1 : 0; gethostname(b, sizeof b); puts(b); return 0; }
@@ -314,7 +315,7 @@ static int a_nc(int c, char **v) {
 static const struct { const char *n; int (*f)(int, char **); } T[] = {
     {"ifconfig", a_ifconfig}, {"dhcp", a_dhcp}, {"nslookup", a_nslookup}, {"ping", a_ping}, {"wget", a_wget}, {"nc", a_nc},
     {"cat", a_cat}, {"sum", a_sum}, {"echo", a_echo}, {"true", a_true}, {"false", a_false}, {"pwd", a_pwd}, {"mkdir", a_mkdir}, {"rmdir", a_rmdir}, {"rm", a_rm}, {"cp", a_cp}, {"mv", a_mv}, {"ln", a_ln},
-    {"touch", a_touch}, {"uname", a_uname}, {"hostname", a_hostname}, {"whoami", a_whoami}, {"id", a_id}, {"sleep", a_sleep}, {"clear", a_clear}, {"sync", a_sync}, {"env", a_env}, {"kill", a_kill},
+    {"touch", a_touch}, {"chmod", a_chmod}, {"uname", a_uname}, {"hostname", a_hostname}, {"whoami", a_whoami}, {"id", a_id}, {"sleep", a_sleep}, {"clear", a_clear}, {"sync", a_sync}, {"env", a_env}, {"kill", a_kill},
     {"uptime", a_uptime}, {"free", a_free}, {"df", a_df}, {"mount", a_mount}, {"ps", a_ps}, {"ls", a_ls}, {"head", a_head}, {"wc", a_wc}, {"grep", a_grep}, {"stat", a_stat}, {"date", a_date},
     {"reboot", a_reboot}, {"poweroff", a_poweroff}, {"halt", a_poweroff}, {"dmesg", a_dmesg},
 };

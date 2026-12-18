@@ -23,6 +23,7 @@ struct app { char name[40], exec[400], id[96]; int term, native; };
 static struct app apps[MAXAPP + 8]; static int napps;
 
 static const char *natives[][3] = { /* name, command, terminal */
+    {"Settings", "tksettings", "0"}, {"Install TinyKuznixOS (GUI)", "tkinstgui", "0"},
     {"System information", "tkfetch", "1"}, {"Next wallpaper", "tkwall next", "1"}, {"Install TinyKuznixOS", "tkinstall", "1"},
     {"Update TinyKuznixOS", "tkupdate", "1"}, {"Play startup sound", "tkplay /usr/share/sounds/startup.wav", "1"},
 };

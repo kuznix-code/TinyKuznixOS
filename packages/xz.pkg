@@ -1,0 +1,6 @@
+PKG_VERSION=5.4.6
+PKG_URL=https://github.com/tukaani-project/xz/releases/download/v$PKG_VERSION/xz-$PKG_VERSION.tar.xz
+PKG_GROUP=Libraries
+PKG_DESC="liblzma and the xz tool"
+PKG_KIND=app
+PKG_OPTS="--disable-nls --disable-doc"

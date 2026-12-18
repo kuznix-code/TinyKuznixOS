@@ -67,8 +67,22 @@ def main():
     ap.add_argument('--arch', default='x86_64')
     ap.add_argument('--base-rootfs')
     ap.add_argument('--repos', default='main,community')
-    ap.add_argument('names', nargs='+')
+    ap.add_argument('--keys-only', action='store_true', help="only extract Alpine's package signing keys (alpine-keys) into --out")
+    ap.add_argument('names', nargs='*')
     a = ap.parse_args()
+    if a.keys_only:
+        idx = parse_index(fetch('%s/v%s/main/%s/APKINDEX.tar.gz' % (a.mirror, a.alpine, a.arch)))
+        d = idx.get('alpine-keys') or sys.exit('mkpacks: alpine-keys not found')
+        raw = fetch('%s/v%s/main/%s/alpine-keys-%s.apk' % (a.mirror, a.alpine, a.arch, d['V']))
+        os.makedirs(a.out, exist_ok=True)
+        n = 0
+        with tarfile.open(fileobj=io.BytesIO(split_members(raw)[-1][1]), mode='r:') as t:
+            for m in t:
+                if m.isreg() and m.name.startswith('etc/apk/keys/'):
+                    open(os.path.join(a.out, os.path.basename(m.name)), 'wb').write(t.extractfile(m).read()); n += 1
+        print('mkpacks: %d signing keys -> %s' % (n, a.out))
+        return
+    if not a.names: sys.exit('mkpacks: no package names given')
 
     base = installed_names(a.base_rootfs) if a.base_rootfs else set()
     pkgs, repo_of, provider = {}, {}, {}

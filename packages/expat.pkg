@@ -1,0 +1,5 @@
+PKG_VERSION=2.6.2
+PKG_URL=https://github.com/libexpat/libexpat/releases/download/R_2_6_2/expat-$PKG_VERSION.tar.xz
+PKG_GROUP=Libraries
+PKG_DESC="XML parser (needed by fontconfig)"
+PKG_OPTS="--without-docbook --without-examples --without-tests"

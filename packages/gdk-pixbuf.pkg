@@ -1,0 +1,8 @@
+PKG_VERSION=2.42.12
+PKG_URL=https://download.gnome.org/sources/gdk-pixbuf/2.42/gdk-pixbuf-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="glib libpng"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Image loading for GTK"
+PKG_OPTS="-Dintrospection=disabled -Dman=false -Dgtk_doc=false -Dtests=false -Dinstalled_tests=false -Dtiff=disabled -Djpeg=disabled -Dothers=disabled -Dbuiltin_loaders=png -Dthumbnailer=disabled -Dglycin=disabled"

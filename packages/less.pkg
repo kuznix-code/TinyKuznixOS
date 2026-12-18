@@ -1,0 +1,6 @@
+PKG_VERSION=661
+PKG_URL=https://www.greenwoodsoftware.com/less/less-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS=ncurses
+PKG_GROUP=Utilities
+PKG_DESC="Pager"

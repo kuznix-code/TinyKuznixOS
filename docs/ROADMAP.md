@@ -34,4 +34,18 @@ Next:
 CDC-ECM and RNDIS (Android "USB tethering", USB Ethernet dongles) via the xHCI driver; the adapter appears as `usb0`.
 Used at boot when no PCI NIC exists, or hot-plugged: run `dhcp` afterwards. Tested under QEMU (RNDIS: DHCP + ping); CDC-ECM and real phones are untested.
 Not supported: NCM, ipheth (iPhone), hubs, devices whose network function is not in the first configuration. Disable with `DRV_USB_NET=n` in `make menuconfig`.
-0.2.0.beta2: Windows 11 desktop theme (taskbar, start menu listing .desktop applications via `tkapps`, rounded window, win11-bloom wallpaper); smooth window dragging (no framebuffer reads, only uncovered wallpaper is repainted) and batched terminal rendering; wallpaper kept as RGB565 (<= 1280x720); honest RAM accounting (used = allocated frames + heap + images); Intel HDA driver + `tkplay` + startup/shutdown sounds (menuconfig SOUND*); tkinstall partitioning/multi-boot; `.config` changes rebuild the kernel; Alpine editions: `tkx` (Linux GUI programs on /dev/fb0).
+0.2.0.beta3: Windows 11 desktop theme (taskbar, start menu listing .desktop applications via `tkapps`, rounded window, win11-bloom wallpaper); smooth window dragging (no framebuffer reads, only uncovered wallpaper is repainted) and batched terminal rendering; wallpaper kept as RGB565 (<= 1280x720); honest RAM accounting (used = allocated frames + heap + images); Intel HDA driver + `tkplay` + startup/shutdown sounds (menuconfig SOUND*); tkinstall partitioning/multi-boot; `.config` changes rebuild the kernel; Alpine editions: `tkx` (Linux GUI programs on /dev/fb0).
+
+
+## 0.2.0.beta3 - status
+
+Done: `make build-deps` (static musl, busybox 1.38.0, apk-tools v3.0.8, nano, fastfetch; Alpine 3.25 repositories), alpine-* variants removed,
+tksh as `sh` (scripts run through busybox ash), apk/`#!` kernel-stack fix, full-partition `/` on installed systems, RTL8169 ethernet,
+all-AMD HDA audio probing, hardened I2C-HID (Elan) probe, Kconfig-style `make menuconfig`.
+Desktop: window manager (several app windows, focus, drag, minimise, close = SIGTERM), `tkgui.h` client library (syscalls 1030-1034),
+Settings app (wallpaper previews, themes, sound, network, updates), GUI installer, open/close/minimise animations, taskbar clock + date,
+themes Windows 11 (light/dark), 10, 7, XP, BFDI, classic and tkos 0.1.x with per-theme layouts, 12 wallpapers (1920x1080).
+
+Not done / needs hardware: Elan touchpad `AMD0010:00` and RTL8169 are untested on real hardware; the kernel itself is still x86-64 only
+(`ARCH=i686` and `ARCH=arm64` build only their initial boot stubs; a full port needs per-arch paging, interrupts, syscall entry and drivers);
+`make build-deps` builds the amd64 userland only; Wi-Fi manager and USB tethering UI are not part of beta3.

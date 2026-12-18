@@ -1,0 +1,7 @@
+PKG_VERSION=6.8
+PKG_URL=https://github.com/strace/strace/releases/download/v$PKG_VERSION/strace-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="System call tracer (needs ptrace, which this kernel lacks)"
+PKG_OPTS="--enable-mpers=no"

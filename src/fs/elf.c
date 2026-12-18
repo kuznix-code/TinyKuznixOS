@@ -128,7 +128,8 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
             if (*p) arg = p;
         }
         if (!*interp) { iput(ino); return -ENOEXEC; }
-        char *nav[MAXARG];
+        char **nav = kmalloc(sizeof(char *) * MAXARG); /* heap, not stack: the kernel stack is only 32 KiB */
+        if (!nav) { iput(ino); return -ENOMEM; }
         int n = 0;
         nav[n++] = interp;
         if (arg) nav[n++] = arg;
@@ -139,6 +140,7 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
         strncpy0(ipath, interp, sizeof ipath);
         iput(ino);
         int r = elf_load(ipath, n, nav, envc, envp, out, depth + 1);
+        kfree(nav);
         if (!r) strncpy0(out->exe, path, sizeof out->exe);
         return r;
     }
@@ -186,7 +188,11 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
     u64 sp = USTACK_TOP + PAGE; /* top of the mapped stack area (one guard-free page above USTACK_TOP) */
     static const char *defenv[] = {"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root",
                                    "TERM=linux", "USER=root", "SHELL=/bin/sh", NULL};
-    u64 uargv[MAXARG], uenvp[MAXARG];
+    /* uargv / uenvp / buf are ~17 KiB: they live on the heap (a script exec runs elf_load twice and the kernel stack is 32 KiB) */
+    u64 *uargv = kmalloc(sizeof(u64) * (2 * MAXARG + MAXARG * 2 + 64));
+    if (!uargv) { mm_put(mm); iput(ino); if (iino) iput(iino); return -ENOMEM; }
+    u64 *uenvp = uargv + MAXARG;
+    u64 *buf = uenvp + MAXARG;
     int use_def = envp == NULL;
     if (use_def) { envc = 5; }
     if (argc > MAXARG - 1) argc = MAXARG - 1;
@@ -194,7 +200,7 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
     u64 total = 0;
     for (int i = 0; i < envc; i++) total += strlen(use_def ? defenv[i] : envp[i]) + 1;
     for (int i = 0; i < argc; i++) total += strlen(argv[i]) + 1;
-    if (total > USTACK_SIZE / 4) { mm_put(mm); iput(ino); if (iino) iput(iino); return -E2BIG; }
+    if (total > USTACK_SIZE / 4) { kfree(uargv); mm_put(mm); iput(ino); if (iino) iput(iino); return -E2BIG; }
     const char *execfn = path;
     u64 efl = strlen(execfn) + 1;
     sp -= efl;
@@ -231,7 +237,6 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
     sp -= words * 8;
     sp &= ~15ULL;
     if (!r) {
-        u64 buf[1 + MAXARG + 1 + MAXARG + 1 + 40];
         u64 *p = buf;
         *p++ = (u64)argc;
         for (int i = 0; i < argc; i++) *p++ = uargv[i];
@@ -241,6 +246,7 @@ int elf_load(const char *path, int argc, char **argv, int envc, char **envp, str
         for (int i = 0; i < naux; i++) { *p++ = aux[i][0]; *p++ = aux[i][1]; }
         r = put_user_bytes(mm, sp, buf, (u64)(p - buf) * 8);
     }
+    kfree(uargv);
     if (r) { mm_put(mm); iput(ino); if (iino) iput(iino); return r; }
     iput(ino);
     if (iino) iput(iino);

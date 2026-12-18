@@ -1,0 +1,6 @@
+PKG_VERSION=2.1.12
+PKG_URL=https://github.com/libevent/libevent/releases/download/release-$PKG_VERSION-stable/libevent-$PKG_VERSION-stable.tar.gz
+PKG_DEPS=openssl
+PKG_GROUP=Libraries
+PKG_DESC="Event notification library (needed by tmux)"
+PKG_OPTS="--disable-openssl"

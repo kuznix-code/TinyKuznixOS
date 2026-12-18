@@ -1,0 +1,8 @@
+PKG_VERSION=3.3.0
+PKG_URL=https://github.com/htop-dev/htop/releases/download/$PKG_VERSION/htop-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS=ncurses
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Process viewer (needs /proc entries this kernel may not provide yet)"
+PKG_OPTS="--disable-unicode --disable-hwloc --disable-delayacct"

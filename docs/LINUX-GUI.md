@@ -1,4 +1,4 @@
-# Linux GUI programs, application menu, sound (0.2.0.beta2)
+# Linux GUI programs, application menu, sound (0.2.0.beta3)
 
 ## Application menu (desktop mode)
 `tkapps` (started by tkinit) reads the freedesktop `.desktop` files from `$XDG_DATA_HOME`, `~/.local/share`,

@@ -14,4 +14,4 @@ Implemented (verified under QEMU virt, cortex-a72):
 
 Not done: GIC + timer interrupts, scheduler/tasks, user mode (EL0) + asm-generic syscall table, AArch64 ELF loader, VFS/initrd,
 virtio drivers, EL2-entered firmware (MMU/vectors are skipped there), 1 GiB blocks that mix RAM and MMIO on real hardware,
-an aarch64 musl userland. See [docs/PORTING.md](../../docs/PORTING.md). Alpine rootfs: `scripts/fetch-rootfs.sh arm64`.
+an aarch64 musl userland. See [docs/PORTING.md](../../docs/PORTING.md).

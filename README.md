@@ -1,31 +1,57 @@
-# TinyKuznixOS 0.2.0.beta2
+# TinyKuznixOS 0.2.0.beta3
 
 A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in C that implements the **Linux syscall ABI**, so unmodified
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
 starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Early prototype: **amd64 only**.
 
-## Build variants (4 ISOs)
+## Screenshots
 
-| | built-in rootfs | Alpine rootfs |
+| Windows XP theme | TinyKuznixOS 0.1.x theme |
+|---|---|
+| ![XP](docs/images/theme-winxp.png) | ![0.1.x](docs/images/theme-tkos01.png) |
+
+Device profiles (`make PROFILE=tv|phone|pda|tablet|oldphone`, amd64): a desktop-mode ISO that boots into a full-screen launcher (`tklauncher`; mouse/touch, arrows + Enter, digits).
+
+| TV | Phone | Tablet |
 |---|---|---|
-| **no-desktop (server, default)** | `make` | `scripts/fetch-rootfs.sh && make ROOTFS=build/rootfs-amd64` |
-| **desktop** | `make MODE=desktop` | `scripts/fetch-rootfs.sh && make MODE=desktop ROOTFS=build/rootfs-amd64` |
+| ![TV](docs/images/profile-tv.png) | ![Phone](docs/images/profile-phone.png) | ![Tablet](docs/images/profile-tablet.png) |
 
-GitHub Actions (`.github/workflows/build.yml`) builds all four and uploads the ISOs as artifacts. Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
-Needs: clang, lld, musl-tools (`musl-gcc`), python3 (+PIL), xorriso, mtools, dosfstools, grub-pc-bin + grub-common (BIOS boot). `make run` boots in QEMU+OVMF.
-Write to USB: `dd if=build/amd64/tinykuznixos-server-builtin-amd64.iso of=/dev/sdX bs=4M` (works on UEFI *and* legacy BIOS machines: the ISO is a hybrid image).
+| PDA | Old phone (feature phone, T9-style menu) |
+|---|---|
+| ![PDA](docs/images/profile-pda.png) | ![Old phone](docs/images/profile-oldphone.png) |
+
+The launcher tiles are real (Terminal, Settings, Network, Install, Restart, Power off); the profiles change layout, scale and look only - there are no phone/TV drivers (modem, remote control, ...) yet.
+
+## Build
+
+```
+make build-deps     # static musl, busybox 1.38.0, apk-tools v3.0.8, nano, fastfetch  -> build/deps/<arch>/rootfs
+make                # = make build-deps && make iso       (server, the default)
+make MODE=desktop   # framebuffer desktop
+```
+
+Two ISOs (`server`, `desktop`), both with the same static userland; `tksh` is the default `sh`, busybox ash runs scripts, and
+`apk` uses Alpine 3.25 `main` + `community` (`/etc/apk/repositories`). `NO_DEPS=1 make` skips `build-deps` (uses the existing
+`build/deps`); `LIVE=0` / `LOG_TAIL=N|all` control how `build-deps` shows its logs; `BUSYBOX_URL=/path/file.tar.bz2` (and `*_URL`,
+`*_TARBALL`) use local tarballs. GitHub Actions (`.github/workflows/build.yml`) builds build-deps once and both ISOs.
+Boot-test locally with `tools/qemu-test.py` (`--nic e1000|virtio-net-pci|none`, `--usb`, `--tablet`).
+Needs: clang, lld, gcc, make, python3 (+PIL), xorriso, mtools, dosfstools, grub-pc-bin + grub-common (BIOS boot), curl, git, perl, bzip2, xz,
+meson, ninja, pkg-config, cmake, imagemagick. `make run` boots in QEMU+OVMF.
+Write to USB: `dd if=build/amd64/tinykuznixos-amd64.iso of=/dev/sdX bs=4M` (works on UEFI *and* legacy BIOS machines: the ISO is a hybrid image).
 
 ### Boot paths
 
 * **UEFI**: `EFI/BOOT/BOOTX64.EFI` on the ESP (`src/arch/x86_64/efi.c`).
 * **Legacy BIOS (CSM)**: GRUB (i386-pc, El Torito for CD/DVD, hybrid MBR for USB sticks) loads `/boot/tkkernel.bin` as a multiboot2 kernel with `/boot/initrd.tar` as a module (`src/arch/x86_64/bios.c`: 32-bit stub -> long mode -> same `kmain`). The same kernel objects are used; `tools/pe2mb2.py` turns the fixed-base PE into the multiboot2 image. Kernel command line (edit in GRUB): `mode=desktop|server`, `strace=1`. Test with `tools/qemu-test.py --bios [--usbdisk]`.
-* Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The root RAM disk is limited to 128 MiB on every system (`df` shows 128M).
+* Memory: all RAM the firmware reports is used (no cap); `free`, `/proc/meminfo`, the boot log and the desktop bar show total vs. real free RAM. The live system's root RAM disk is 128 MiB; an installed system shows the whole partition size (`/etc/tk.rootsize`).
 * Terminal: `TERM=linux`; ~45 common terminfo entries are installed in `/usr/share/terminfo` and `clear` wipes the whole screen. In desktop mode the machine first shows the same text boot log as server mode and the desktop opens after the multi-user target.
 
 * **no-desktop mode** (`mode=server`, default): full-screen text console, no windows - boot logs and the shell. Server builds are compiled
   with `TK_DESKTOP=0`: the window/bar/mouse-cursor code, pointer input handling and `gfxdemo` are not in the kernel or the image at all
   (the server ISO is about 4 MB, including the installer).
-* **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window and mouse cursor.
+* **desktop mode** (`mode=desktop`): framebuffer desktop with a terminal window, mouse cursor, taskbar clock (CMOS RTC; `tz=+60` in `/etc/tk.conf` shifts it, minutes) and
+  themes: `tkwall theme win11|win11dark|win10|win7|winxp|bfdi|classic|tkos01` (also switches to the theme's wallpaper; `tkwall theme NAME keep` keeps the current one,
+  `tkwall set NAME` / `tkwall next` change wallpapers). Windows 10/7/XP move the start button to the left; `tkos01` is the 0.1.x look (bar on top, version left, uptime + RAM right).
 * **built-in rootfs**: static musl programs: `tkinit` (init), `tksh` (shell), `tkbox` (ls cat cp mv rm mkdir ps free mount ...),
   `tkfetch`, `tktest` (kernel self-test), `hello`, `gfxdemo`.
 * **Alpine rootfs**: Alpine minirootfs (dynamic musl + busybox) with TinyKuznixOS' `tkinit` as PID 1 (`/sbin/tkinit`, Alpine's own
@@ -89,7 +115,7 @@ and the installed system's root is RAM-only: files you create are lost at reboot
   Drivers: **virtio-net** (legacy/transitional, QEMU default for `-nic user,model=virtio-net-pci`) and **Intel e1000/e1000e**
   (QEMU's default NIC, VirtualBox, VMware). `tkbox` ships `ifconfig ping nslookup wget nc`. QEMU: `qemu-system-x86_64 ... -nic user`.
   Limitations: IPv4 only, no IP fragmentation, no TLS in `wget`, no Wi-Fi, no real-hardware NIC drivers beyond e1000-class, modern-only (non-transitional) virtio.
-* **Kernel identity**: `uname` reports `TinyKuznixOS 0.2.0.beta2` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
+* **Kernel identity**: `uname` reports `TinyKuznixOS 0.2.0.beta3` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
 
 Boot config `/etc/tk.conf`: `mode=server|desktop`, `init=/sbin/tkinit`, `strace=1`.
 Build knobs: `MODE=server|desktop`, `ROOTFS=dir` (Alpine), `PACKS="nano fastfetch"` (optional packages for the installer), `make update`.
@@ -103,7 +129,10 @@ See docs/ROADMAP.md. License: MIT (font data derived from DejaVu Sans Mono, Bits
 
 `make menuconfig` (curses; `make defconfig` for defaults) writes `.config`: desktop/server mode, drivers (I2C-HID touchpad, xHCI USB, disk, e1000, virtio-net), desktop wallpapers/BFDI theme, Alpine packages. Unset options stay enabled.
 
-## 0.2.0.beta2 highlights
+## 0.2.0.beta3 highlights
+* `tkinstall --update` / `tkupdate` supports **https** (OpenSSL, certificate and host name always verified, CA bundle in `/etc/ssl/certs`).
+* Optional packages (none by default): `make menuconfig` -> Packages (30 recipes incl. GTK 3 chain, lua, curl, tmux...), custom recipes via `make pkg-new NAME=x`; see docs/PACKAGES.md.
+* RTL8169 PHY autonegotiation; I2C-HID touchpad diagnostics and `i2c_hid_addr=` / `i2c_hid_base=` in `/etc/tk.conf`.
 * Windows 11 style desktop (taskbar, start menu = application launcher for `.desktop` files, rounded window, win11-bloom wallpaper); `tkwall theme win11|win11dark|classic|bfdi`.
 * Smooth window dragging and batched terminal drawing; wallpaper kept as RGB565 (<= 1280x720). RAM shown is what the OS really uses (~5 MB server, ~8-12 MB desktop in QEMU).
 * Intel HDA sound: startup/shutdown sounds (`make menuconfig` -> SOUND*), `tkplay`.

@@ -1,5 +1,6 @@
 /* tkwall - desktop wallpaper / theme changer (desktop builds).
- *   tkwall list | set NAME | next | none | theme win11|win11dark|classic|bfdi | apply
+ *   tkwall list | set NAME | next | none | theme NAME [keep] | themes | apply
+ *   themes: win11 win11dark win10 win7 winxp bfdi classic tkos01 (tkos01 = the 0.1.x look: bar on top, kuznix banner)
  * Wallpapers are /usr/share/wallpapers/NAME.jpg (1920x1080 max, see tools/prepwall.py). The kernel keeps the wallpaper as RGB565 to
  * save RAM, so it is shrunk here (box filter) to at most 1280x720 first. `apply` is run by tkinit once the desktop is up: it reads
  * /etc/tkwall.conf (wallpaper=NAME, theme=...). Defaults: theme win11 with the win11-bloom wallpaper (other themes: kuznix-banner). */
@@ -48,10 +49,25 @@ static int set_wall(const char *name) {
     if (r) { fprintf(stderr, "tkwall: kernel refused (%ld) - desktop mode only?\n", r); return 1; }
     return 0;
 }
+static const struct { const char *name; int id; const char *wall; } THEMES[] = {
+    {"win11", 0, "win11-bloom"}, {"default", 0, "win11-bloom"}, {"bfdi", 1, "bfdi-tpot"}, {"classic", 2, "kuznix-banner"},
+    {"win11dark", 3, "win11-dark"}, {"win10", 4, "win10-hero"}, {"win7", 5, "windows7"}, {"winxp", 6, "winxp-bliss"},
+    {"tkos01", 7, "kuznix-banner"}, {"0.1.x", 7, "kuznix-banner"},
+};
+static int theme_idx(const char *t) { for (unsigned i = 0; i < sizeof THEMES / sizeof *THEMES; i++) if (!strcmp(THEMES[i].name, t)) return (int)i; return -1; }
 static int set_theme(const char *t) {
-    int v = !strcmp(t, "bfdi") ? 1 : (!strcmp(t, "win11") || !strcmp(t, "default")) ? 0 : !strcmp(t, "classic") ? 2 : !strcmp(t, "win11dark") ? 3 : -1;
-    if (v < 0) { fprintf(stderr, "tkwall: theme must be win11, win11dark, classic or bfdi\n"); return 1; }
-    return syscall(1010, (long)v) ? 1 : 0;
+    int i = theme_idx(t);
+    if (i < 0) { fprintf(stderr, "tkwall: theme must be win11, win11dark, win10, win7, winxp, bfdi, classic or tkos01\n"); return 1; }
+    return syscall(1010, (long)THEMES[i].id) ? 1 : 0;
+}
+/* /etc/tkwall.conf keeps the choice across reboots */
+static void save_conf(const char *key, const char *val) {
+    char keep[512] = "", line[160];
+    FILE *f = fopen("/etc/tkwall.conf", "r");
+    while (f && fgets(line, sizeof line, f)) if (strncmp(line, key, strlen(key)) || line[strlen(key)] != '=') strncat(keep, line, sizeof keep - strlen(keep) - 1);
+    if (f) fclose(f);
+    f = fopen("/etc/tkwall.conf", "w");
+    if (f) { fputs(keep, f); fprintf(f, "%s=%s\n", key, val); fclose(f); }
 }
 static int cmp(const void *a, const void *b) { return strcmp(*(char **)a, *(char **)b); }
 static int list(char ***out) {
@@ -67,9 +83,18 @@ int main(int argc, char **argv) {
     const char *c = argc > 1 ? argv[1] : "list";
     char **v; int n = list(&v);
     if (!strcmp(c, "list")) { for (int i = 0; i < n; i++) puts(v[i]); return 0; }
-    if (!strcmp(c, "set") && argc > 2) return set_wall(argv[2]);
+    if (!strcmp(c, "set") && argc > 2) { int r = set_wall(argv[2]); if (!r) save_conf("wallpaper", argv[2]); return r; }
+    if (!strcmp(c, "themes")) { puts("win11\nwin11dark\nwin10\nwin7\nwinxp\nbfdi\nclassic\ntkos01"); return 0; }
     if (!strcmp(c, "none")) return syscall(1009, 0L, 0L, (void *)0) ? 1 : 0;
-    if (!strcmp(c, "theme") && argc > 2) return set_theme(argv[2]);
+    if (!strcmp(c, "theme") && argc > 2) {
+        if (set_theme(argv[2])) return 1;
+        save_conf("theme", argv[2]);
+        if (argc > 3 && !strcmp(argv[3], "keep")) return 0; /* keep the current wallpaper */
+        int i = theme_idx(argv[2]);
+        if (set_wall(THEMES[i].wall)) return 0;
+        save_conf("wallpaper", THEMES[i].wall);
+        return 0;
+    }
     if (!strcmp(c, "next")) {
         if (!n) return 1;
         static char cur[64]; FILE *f = fopen("/run/tkwall.cur", "r"); cur[0] = 0;
@@ -89,9 +114,9 @@ int main(int argc, char **argv) {
         }
         if (f) fclose(f);
         set_theme(theme);
-        if (!wall[0]) snprintf(wall, sizeof wall, "%s", !strncmp(theme, "win11", 5) || !strcmp(theme, "default") ? WIN11_WALL : DEFAULT_WALL);
+        if (!wall[0]) { int i = theme_idx(theme); snprintf(wall, sizeof wall, "%s", i >= 0 ? THEMES[i].wall : DEFAULT_WALL); }
         return strcmp(wall, "none") ? set_wall(wall) : 0;
     }
-    fprintf(stderr, "usage: tkwall list | set NAME | next | none | theme win11|win11dark|classic|bfdi | apply\n");
+    fprintf(stderr, "usage: tkwall list | set NAME | next | none | theme NAME [keep] | themes | apply\n");
     return 1;
 }

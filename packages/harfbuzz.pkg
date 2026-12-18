@@ -1,0 +1,7 @@
+PKG_VERSION=8.5.0
+PKG_URL=https://github.com/harfbuzz/harfbuzz/releases/download/$PKG_VERSION/harfbuzz-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="freetype glib"
+PKG_GROUP=Graphics
+PKG_DESC="Text shaping"
+PKG_OPTS="-Dtests=disabled -Ddocs=disabled -Dintrospection=disabled -Dicu=disabled -Dcairo=disabled -Dglib=enabled -Dfreetype=enabled"

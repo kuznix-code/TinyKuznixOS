@@ -1,0 +1,4 @@
+PKG_VERSION=10.43
+PKG_URL=https://github.com/PCRE2Project/pcre2/releases/download/pcre2-$PKG_VERSION/pcre2-$PKG_VERSION.tar.bz2
+PKG_GROUP=Libraries
+PKG_DESC="Perl-compatible regular expressions (needed by glib)"

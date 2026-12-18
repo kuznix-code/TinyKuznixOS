@@ -1,0 +1,5 @@
+PKG_VERSION=3.4.6
+PKG_URL=https://github.com/libffi/libffi/releases/download/v$PKG_VERSION/libffi-$PKG_VERSION.tar.gz
+PKG_GROUP=Libraries
+PKG_DESC="Foreign function interface (needed by glib)"
+PKG_OPTS="--disable-docs"

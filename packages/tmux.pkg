@@ -1,0 +1,8 @@
+PKG_VERSION=3.4
+PKG_URL=https://github.com/tmux/tmux/releases/download/$PKG_VERSION/tmux-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="ncurses libevent"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal multiplexer"
+PKG_OPTS="--enable-static"

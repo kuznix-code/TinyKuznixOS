@@ -1,0 +1,7 @@
+PKG_VERSION=1.18.0
+PKG_URL=https://cairographics.org/releases/cairo-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="pixman freetype fontconfig libpng glib"
+PKG_GROUP=Graphics
+PKG_DESC="2D vector graphics"
+PKG_OPTS="-Dtests=disabled -Dxlib=disabled -Dxcb=disabled -Dzlib=enabled -Dpng=enabled -Dgtk_doc=false"

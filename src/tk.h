@@ -22,6 +22,9 @@ typedef long long s64;
 #ifndef CONFIG_DRV_E1000
 #define CONFIG_DRV_E1000 1
 #endif
+#ifndef CONFIG_DRV_RTL8169
+#define CONFIG_DRV_RTL8169 1
+#endif
 #ifndef CONFIG_DRV_VIRTIO_NET
 #define CONFIG_DRV_VIRTIO_NET 1
 #endif
@@ -37,7 +40,7 @@ typedef long long s64;
 #ifndef CONFIG_DESK_BFDI_THEME
 #define CONFIG_DESK_BFDI_THEME 1
 #endif
-#define TK_VERSION "0.2.0.beta2"
+#define TK_VERSION "0.2.0.beta3"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -361,6 +364,13 @@ int gui_menu_set(const char *buf, int len);
 int gui_menu_poll(void);
 void gui_hold_set(int on);
 void gui_wheel(int d);
+int gui_win_create(int w, int h, const char *title, int owner, int flags);
+int gui_win_present(int id, u64 ubuf, int y0, int y1, int owner);
+int gui_win_event(int id, u64 uout, int owner);
+int gui_win_size(int id, int owner);
+void gui_win_close(int id);
+void gui_win_cleanup(int owner);
+int gui_key_hook(int c);
 void gui_mouse(int dx, int dy, int buttons);
 void gui_mouse_abs(int x, int y, int buttons);
 int gui_enabled(void);
@@ -370,6 +380,8 @@ static inline void gui_start(void) {}
 static inline void gui_refresh(void) {}
 static inline void gui_hold_set(int on) { (void)on; }
 static inline void gui_wheel(int d) { (void)d; }
+static inline void gui_win_cleanup(int owner) { (void)owner; }
+static inline int gui_key_hook(int c) { (void)c; return 0; }
 static inline void gui_mouse(int dx, int dy, int buttons) { (void)dx; (void)dy; (void)buttons; }
 static inline void gui_mouse_abs(int x, int y, int buttons) { (void)x; (void)y; (void)buttons; }
 static inline int gui_enabled(void) { return 0; }
@@ -464,7 +476,9 @@ struct files {
     u8 cloexec[NFD];
 };
 
-#define RAMDISK_PAGES 32768ULL /* the RAM disk is 128 MiB on every system */
+#define RAMDISK_PAGES 32768ULL /* default RAM disk: 128 MiB (the live medium).  An installed system raises it to its partition, see ramdisk_set_mib() */
+extern u64 ramdisk_pages;
+void ramdisk_set_mib(u64 mib);
 void ramdisk_stat(u64 *total, u64 *avail, u64 *used);
 void vfs_init(const u8 *initrd, u64 size);
 struct inode *vfs_root(void);
@@ -526,6 +540,7 @@ s64 tty_write(const char *kbuf, u64 n);
 s64 tty_ioctl(u64 req, u64 arg);
 int tty_poll(int events);
 void tty_set_fg(int pgrp);
+void tty_hangup(void);
 int tty_fg(void);
 void tty_set_sid(int sid);
 

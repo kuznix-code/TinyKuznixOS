@@ -1,0 +1,7 @@
+PKG_VERSION=1.0.8
+PKG_URL=https://sourceware.org/pub/bzip2/bzip2-$PKG_VERSION.tar.gz
+PKG_GROUP=Libraries
+PKG_DESC="bzip2 compression library and tool"
+PKG_TYPE=custom
+pkg_build() { make -j"$JOBS" CC="$CC" CFLAGS="$CFLAGS" LDFLAGS=-static libbz2.a bzip2; install -D libbz2.a "$PREFIX/lib/libbz2.a"; install -D bzlib.h "$PREFIX/include/bzlib.h"; install -D bzip2 "$OUT/usr/bin/bzip2"; }
+PKG_KIND=app

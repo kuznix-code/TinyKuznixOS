@@ -1,0 +1,8 @@
+PKG_VERSION=1.52.2
+PKG_URL=https://download.gnome.org/sources/pango/1.52/pango-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="glib cairo harfbuzz fribidi fontconfig freetype"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Text layout"
+PKG_OPTS="-Dintrospection=disabled -Dgtk_doc=false -Dbuild-testsuite=false -Dbuild-examples=false -Dxft=disabled"
