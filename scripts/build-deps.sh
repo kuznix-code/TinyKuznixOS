@@ -311,6 +311,14 @@ optional() { # optional NAME: a failure only skips the component unless STRICT=1
   fi
 }
 
+# CA bundle for tkupdate's https (certificates are always verified); CA_BUNDLE=/path overrides the host's bundle
+build_cacerts() {
+  for f in "${CA_BUNDLE:-}" /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+    [ -n "$f" ] && [ -s "$f" ] && { mkdir -p "$OUT/etc/ssl/certs"; cp "$f" "$OUT/etc/ssl/certs/ca-certificates.crt"; return 0; }
+  done
+  warn "no CA bundle found on this machine (install ca-certificates or set CA_BUNDLE=); tkupdate over https will not work"
+}
+
 COMPONENTS=${*:-musl busybox apk nano fastfetch}
 for c in $COMPONENTS; do
   case $c in
@@ -323,5 +331,6 @@ for c in $COMPONENTS; do
     *) echo "build-deps: unknown component $c" >&2; exit 2 ;;
   esac
 done
+build_cacerts
 say "done: $OUT"
 [ -z "$MUSLCC" ] || printf '%s\n' "$MUSLCC" > "$DEPSDIR/musl-gcc.path"

@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 /* tkinstall / tkupdate - TinyKuznixOS installer and updater (one multi-call binary).
  *
  *   tkinstall [--disk DEV] [--packs a,b|all|none] [--esp-mb N] [--no-bios] [--payload FILE] [--yes]
@@ -941,12 +942,113 @@ static int vercmp(const char *a, const char *b) {
         if (!*a && !*b) return 0;
     }
 }
+#ifdef HAVE_TLS
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#endif
+#define CA_BUNDLE "/etc/ssl/certs/ca-certificates.crt"
+#ifdef HAVE_TLS
+/* Native HTTP/HTTPS GET (HTTP/1.1 + Connection: close; chunked bodies are decoded). https verifies the certificate chain against CA_BUNDLE and the host name;
+ * there is deliberately no way to turn verification off. Follows up to 5 redirects. */
+/* decode a Transfer-Encoding: chunked body stored in FILE, in place */
+static int dechunk(const char *file) {
+    FILE *f = fopen(file, "rb"); if (!f) return -1;
+    fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f);
+    unsigned char *b = malloc(n + 1), *o; if (!b) { fclose(f); return -1; }
+    if (fread(b, 1, n, f) != (size_t)n) { fclose(f); free(b); return -1; } fclose(f);
+    o = b; long i = 0, w = 0;
+    while (i < n) {
+        char *end; unsigned long sz = strtoul((char *)b + i, &end, 16);
+        while (i < n && b[i] != '\n') i++; i++;
+        if (!sz) break;
+        if (i + (long)sz > n) { free(o); return -1; }
+        memmove(o + w, b + i, sz); w += sz; i += sz + 2; (void)end;
+    }
+    f = fopen(file, "wb"); if (!f) { free(o); return -1; }
+    fwrite(o, 1, w, f); fclose(f); free(o); return 0;
+}
+static int http_get(const char *url, const char *out, int depth) {
+    char host[256], path[1024], port[8]; int tls;
+    if (depth > 5) { fprintf(stderr, "too many redirects\n"); return -1; }
+    if (!strncmp(url, "https://", 8)) { tls = 1; url += 8; strcpy(port, "443"); }
+    else if (!strncmp(url, "http://", 7)) { tls = 0; url += 7; strcpy(port, "80"); }
+    else { fprintf(stderr, "unsupported URL scheme: %s\n", url); return -1; }
+    const char *sl = strchr(url, '/'); size_t hl = sl ? (size_t)(sl - url) : strlen(url);
+    if (!hl || hl >= sizeof host) return -1;
+    memcpy(host, url, hl); host[hl] = 0;
+    snprintf(path, sizeof path, "%s", sl ? sl : "/");
+    char *c = strrchr(host, ':'); if (c && !strchr(c, ']')) { *c = 0; snprintf(port, sizeof port, "%s", c + 1); }
+    struct addrinfo hint = {0}, *ai = NULL; hint.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, port, &hint, &ai)) { fprintf(stderr, "cannot resolve %s\n", host); return -1; }
+    int fd = -1;
+    for (struct addrinfo *r = ai; r; r = r->ai_next) {
+        fd = socket(r->ai_family, r->ai_socktype, r->ai_protocol); if (fd < 0) continue;
+        if (!connect(fd, r->ai_addr, r->ai_addrlen)) break;
+        close(fd); fd = -1;
+    }
+    freeaddrinfo(ai);
+    if (fd < 0) { fprintf(stderr, "cannot connect to %s:%s\n", host, port); return -1; }
+    SSL_CTX *ctx = NULL; SSL *ssl = NULL;
+    if (tls) {
+        ctx = SSL_CTX_new(TLS_client_method());
+        SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+        if (SSL_CTX_load_verify_locations(ctx, CA_BUNDLE, NULL) != 1) { fprintf(stderr, "cannot load the CA bundle %s\n", CA_BUNDLE); close(fd); return -1; }
+        ssl = SSL_new(ctx); SSL_set_fd(ssl, fd);
+        SSL_set_tlsext_host_name(ssl, host);
+        if (SSL_set1_host(ssl, host) != 1 || SSL_connect(ssl) != 1) {
+            long vr = SSL_get_verify_result(ssl);
+            fprintf(stderr, "TLS failed for %s: %s%s\n", host, vr != X509_V_OK ? X509_verify_cert_error_string(vr) : "handshake error",
+                    vr == X509_V_ERR_CERT_NOT_YET_VALID ? " (is the clock set correctly?)" : "");
+            SSL_free(ssl); SSL_CTX_free(ctx); close(fd); return -1;
+        }
+    }
+    char req[1600]; int rl = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: tkupdate/" VERSION_STR "\r\nConnection: close\r\n\r\n", path, host);
+    int ok = (tls ? SSL_write(ssl, req, rl) : (int)write(fd, req, rl)) == rl;
+    FILE *o = ok ? fopen(out, "wb") : NULL;
+    int chunked = 0;
+    int rc = -1, hdr = 1, status = 0, hn = 0; char h[8192]; char loc[1024] = "";
+    char buf[16384];
+    while (o) {
+        int n = tls ? SSL_read(ssl, buf, sizeof buf) : (int)read(fd, buf, sizeof buf);
+        if (n <= 0) { rc = hdr ? -1 : 0; break; }
+        if (!hdr) { fwrite(buf, 1, n, o); continue; }
+        if (hn + n >= (int)sizeof h) { rc = -1; break; }
+        memcpy(h + hn, buf, n); hn += n; h[hn] = 0;
+        char *e = strstr(h, "\r\n\r\n"); if (!e) continue;
+        hdr = 0; status = atoi(h + 9);
+        char *l = strcasestr(h, "\nlocation:");
+        if (l) { l += 10; while (*l == ' ') l++; size_t k = strcspn(l, "\r\n"); if (k < sizeof loc) { memcpy(loc, l, k); loc[k] = 0; } }
+        { char sv = *e; *e = 0; chunked = strcasestr(h, "\ntransfer-encoding: chunked") != NULL; *e = sv; }
+        if (status == 200) fwrite(e + 4, 1, hn - (e + 4 - h), o);
+        else { rc = -2; break; }
+    }
+    if (o) fclose(o);
+    if (rc == 0 && chunked && status == 200 && dechunk(out)) rc = -1;
+    if (ssl) { SSL_shutdown(ssl); SSL_free(ssl); SSL_CTX_free(ctx); }
+    close(fd);
+    if (rc == -2) {
+        if (status >= 301 && status <= 308 && loc[0]) {
+            char nu[1100];
+            if (loc[0] == '/') snprintf(nu, sizeof nu, "%s://%s%s", tls ? "https" : "http", host, loc); else snprintf(nu, sizeof nu, "%s", loc);
+            return http_get(nu, out, depth + 1);
+        }
+        fprintf(stderr, "HTTP status %d\n", status); return -1;
+    }
+    return rc;
+}
+static int fetch(const char *url, const char *out) { return http_get(url, out, 0); }
+#else
 static int fetch(const char *url, const char *out) {
+    if (!strncmp(url, "https://", 8)) { fprintf(stderr, "this tkinstall was built without TLS support (run 'make build-deps' first); use http://\n"); return -1; }
     pid_t p = fork();
     if (p == 0) { execlp("wget", "wget", "-q", "-O", out, url, (char *)NULL); _exit(127); }
     int st = 0; waitpid(p, &st, 0);
     return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : -1;
 }
+#endif
 static void read_file_kv(const char *path, const char *key, char *out, size_t n) {
     out[0] = 0;
     FILE *f = fopen(path, "r"); if (!f) return;
@@ -963,7 +1065,7 @@ static int do_update(int argc, char **argv) {
         else if (!strcmp(argv[i], "--file") && i + 1 < argc) file = argv[++i];
         else if (!strcmp(argv[i], "--disk") && i + 1 < argc) disk = argv[++i];
         else if (!strcmp(argv[i], "--yes") || !strcmp(argv[i], "-y")) yes = 1;
-        else { fprintf(stderr, "usage: tkupdate [--check] [--url http://host/dir] [--file PAYLOAD] [--disk DEV] [--yes]\n"); return 2; }
+        else { fprintf(stderr, "usage: tkupdate [--check] [--url http(s)://host/dir] [--file PAYLOAD] [--disk DEV] [--yes]\n"); return 2; }
     }
     char cur[32] = VERSION_STR, variant[64] = "", cfgurl[256] = "";
     read_file_kv("/etc/tk-release", "variant", variant, sizeof variant);
@@ -974,7 +1076,7 @@ static int do_update(int argc, char **argv) {
     const char *payload_path = file;
     char tmp[128] = "/tmp/tkupdate.payload";
     if (!file) {
-        if (!url) die("no update source: pass --url http://HOST/DIR (a directory with <variant>.latest and the payload), or --file PAYLOAD,\nor put 'url=http://...' into /etc/tkupdate.conf. (https is not supported yet.)");
+        if (!url) die("no update source: pass --url http(s)://HOST/DIR (a directory with <variant>.latest and the payload), or --file PAYLOAD,\nor put 'url=https://...' into /etc/tkupdate.conf.");
         if (!variant[0]) die("unknown image variant (/etc/tk-release missing)");
         char u[512], mf[128] = "/tmp/tkupdate.latest";
         snprintf(u, sizeof u, "%s/%s.latest", url, variant);

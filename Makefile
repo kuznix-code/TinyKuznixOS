@@ -91,6 +91,14 @@ $(OUT)/tkbios.exe: $(KOBJ) $(BIOSOBJ)
 $(OUT)/tkkernel.bin: $(OUT)/tkbios.exe tools/pe2mb2.py
 	python3 tools/pe2mb2.py $< $@
 
+# tkinstall/tkupdate: https needs the static OpenSSL from build-deps (HAVE_TLS); without it only http works
+TLSLIBS := $(wildcard $(DEPSDIR)/prefix/lib/libssl.a)
+ifneq ($(TLSLIBS),)
+$(OUT)/root/bin/tkinstall: userland/tkinstall.c $(DEPSDIR)/prefix/lib/libssl.a
+	@mkdir -p $(dir $@)
+	$(UCC) $(UCFLAGS) -DHAVE_TLS -I$(DEPSDIR)/prefix/include -o $@ $< -L$(DEPSDIR)/prefix/lib -lssl -lcrypto
+endif
+
 $(OUT)/root/bin/%: userland/%.c
 	@mkdir -p $(dir $@)
 	$(UCC) $(UCFLAGS) -o $@ $<
