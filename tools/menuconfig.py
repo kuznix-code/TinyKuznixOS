@@ -154,6 +154,10 @@ def ui(sc, v):
 
     def dialog(lines, wait=True):
         h, w = sc.getmaxyx()
+        import textwrap                         # help texts of packages are multi-line: split and wrap, never pass '\n' to addstr
+        lines = [x for l in lines for x in (textwrap.wrap(l, max(20, w - 12)) or [''] if l else [''])] if not any('\n' in l for l in lines) else \
+                [x for l in lines for part in l.split('\n') for x in (textwrap.wrap(part, max(20, w - 12)) or [''])]
+        lines = lines[:max(3, h - 4)]
         ww = min(w - 4, max(len(l) for l in lines) + 4); hh = len(lines) + 2
         y, x = (h - hh) // 2, (w - ww) // 2
         for r in range(hh): sc.addstr(y + r, x, ' ' * ww, box)
@@ -192,7 +196,7 @@ def ui(sc, v):
             i = top + r
             if i >= len(items): break
             sc.addstr(3 + r, 3, (' ' + label(items[i], v) + ' ' * w)[:w - 6], sel if i == pos else bg)
-        sc.addstr(h - 2, 2, ('%s' % (items[pos][4] if items and items[pos][0] != 'menu' else ''))[:w - 4], bg)
+        sc.addstr(h - 2, 2, ' '.join(('%s' % (items[pos][4] if items and items[pos][0] != 'menu' else '')).split())[:w - 4], bg)
         c = sc.getch()
         if c in (curses.KEY_UP, ord('k')) and items: pos = (pos - 1) % len(items)
         elif c in (curses.KEY_DOWN, ord('j')) and items: pos = (pos + 1) % len(items)
