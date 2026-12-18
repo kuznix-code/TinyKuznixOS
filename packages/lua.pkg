@@ -1,0 +1,7 @@
+PKG_VERSION=5.4.7
+PKG_URL=https://www.lua.org/ftp/lua-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=Languages
+PKG_DESC="Lua interpreter"
+pkg_build() { make -j"$JOBS" CC="$CC -static" MYLDFLAGS=-static linux; install -D src/lua "$OUT/usr/bin/lua"; install -D src/luac "$OUT/usr/bin/luac"; }

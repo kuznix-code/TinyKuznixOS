@@ -1,0 +1,8 @@
+PKG_VERSION=3.24.43
+PKG_URL=https://download.gnome.org/sources/gtk/3.24/gtk-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="glib pango cairo gdk-pixbuf atk libepoxy fribidi"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="GTK 3 toolkit with the Broadway (HTML5) backend: no X11/Wayland. Libraries go to the build prefix; static GTK is not officially supported, expect to fix the recipe"
+PKG_OPTS="-Dx11_backend=false -Dwayland_backend=false -Dbroadway_backend=true -Dintrospection=false -Dtests=false -Ddemos=false -Dexamples=false -Dgtk_doc=false -Dman=false -Dprint_backends=file -Dcolord=no -Dcloudproviders=false -Dtracker3=false"

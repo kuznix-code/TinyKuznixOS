@@ -1,0 +1,6 @@
+PKG_VERSION=1.0.15
+PKG_URL=https://github.com/fribidi/fribidi/releases/download/v$PKG_VERSION/fribidi-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_GROUP=Graphics
+PKG_DESC="Unicode bidirectional algorithm"
+PKG_OPTS="-Ddocs=false -Dtests=false -Dbin=false"

@@ -1,0 +1,7 @@
+PKG_VERSION=8.7.1
+PKG_URL=https://curl.se/download/curl-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="openssl zlib"
+PKG_GROUP=Networking
+PKG_DESC="curl with TLS (OpenSSL, CA bundle /etc/ssl/certs)"
+PKG_OPTS="--with-openssl=$PREFIX --with-ca-bundle=/etc/ssl/certs/ca-certificates.crt --without-libpsl --disable-ldap --disable-docs --disable-manual"

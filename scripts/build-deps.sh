@@ -319,6 +319,11 @@ build_cacerts() {
   warn "no CA bundle found on this machine (install ca-certificates or set CA_BUNDLE=); tkupdate over https will not work"
 }
 
+[ -f "$ROOT/scripts/pkg.sh" ] && . "$ROOT/scripts/pkg.sh"
+# optional packages: PKGS="lua htop ..." (from `make menuconfig` -> Packages, default none); custom recipes: CONFIG_PKG_CUSTOM / packages/custom/
+PKGS=${PKGS-$(cd "$ROOT" && python3 tools/menuconfig.py --pkgs 2>/dev/null || true)}
+PKG_CUSTOM_FILES=${PKG_CUSTOM_FILES-$(cd "$ROOT" && python3 tools/menuconfig.py --pkg-custom 2>/dev/null || true)}
+
 COMPONENTS=${*:-musl busybox apk nano fastfetch}
 for c in $COMPONENTS; do
   case $c in
@@ -331,6 +336,7 @@ for c in $COMPONENTS; do
     *) echo "build-deps: unknown component $c" >&2; exit 2 ;;
   esac
 done
+[ -z "$PKGS" ] || build_packages $PKGS
 build_cacerts
 say "done: $OUT"
 [ -z "$MUSLCC" ] || printf '%s\n' "$MUSLCC" > "$DEPSDIR/musl-gcc.path"

@@ -1,0 +1,7 @@
+PKG_VERSION=2.15.0
+PKG_URL=https://www.freedesktop.org/software/fontconfig/release/fontconfig-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="freetype expat"
+PKG_GROUP=Graphics
+PKG_DESC="Font configuration"
+PKG_OPTS="-Ddoc=disabled -Dtests=disabled -Dtools=disabled -Dnls=disabled"

@@ -1,0 +1,5 @@
+PKG_VERSION=1.6.43
+PKG_URL=https://github.com/pnggroup/libpng/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_DEPS=zlib
+PKG_GROUP=Libraries
+PKG_DESC="PNG library"

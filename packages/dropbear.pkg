@@ -1,0 +1,8 @@
+PKG_VERSION=2024.85
+PKG_URL=https://matt.ucc.asn.au/dropbear/releases/dropbear-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_DEPS=zlib
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="SSH server and client (needs ptys/fork, partly supported)"
+PKG_OPTS="--enable-static --disable-pam --disable-lastlog --disable-utmp --disable-wtmp"

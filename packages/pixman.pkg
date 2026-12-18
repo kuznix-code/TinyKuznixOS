@@ -1,0 +1,6 @@
+PKG_VERSION=0.43.4
+PKG_URL=https://cairographics.org/releases/pixman-$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_GROUP=Graphics
+PKG_DESC="Pixel manipulation (needed by cairo)"
+PKG_OPTS="-Dtests=disabled -Ddemos=disabled"

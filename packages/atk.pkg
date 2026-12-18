@@ -1,0 +1,8 @@
+PKG_VERSION=2.38.0
+PKG_URL=https://download.gnome.org/sources/atk/2.38/atk-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS=glib
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Accessibility toolkit (needed by GTK3)"
+PKG_OPTS="-Dintrospection=false -Ddocs=false"

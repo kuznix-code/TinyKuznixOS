@@ -16,6 +16,54 @@ def B(name, default, title, help='', dep=None): return ('bool', name, default, t
 def S(name, default, title, help='', dep=None): return ('str', name, default, title, help, dep)
 def M(title, *kids): return ('menu', title, list(kids))
 
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+
+def pkg_meta(path):
+    """read the PKG_* metadata of a recipe without running it (plain NAME=value lines)"""
+    m = {}
+    for ln in open(path, errors='replace'):
+        for k in ('PKG_DESC', 'PKG_GROUP', 'PKG_DEPS', 'PKG_EXPERIMENTAL', 'PKG_VERSION'):
+            if ln.startswith(k + '='): m[k] = ln.split('=', 1)[1].strip().strip('"\'')
+    return m
+
+def pkg_recipes():
+    """[(name, path, custom?)] - packages/*.pkg, packages/custom/*.pkg and the files/dirs listed in CONFIG_PKG_CUSTOM"""
+    out = []
+    for sub, cust in (('packages', False), ('packages/custom', True)):
+        d = os.path.join(ROOT, sub)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.endswith('.pkg'): out.append((f[:-4], os.path.join(d, f), cust))
+    for item in (load_raw().get('PKG_CUSTOM') or '').split():
+        item = os.path.expanduser(item)
+        fl = [os.path.join(item, f) for f in sorted(os.listdir(item))] if os.path.isdir(item) else [item]
+        for f in fl:
+            if f.endswith('.pkg') and os.path.isfile(f): out.append((os.path.basename(f)[:-4], f, True))
+    return out
+
+def load_raw():
+    v = {}
+    try:
+        for ln in open(CFG):
+            ln = ln.strip()
+            if ln.startswith('CONFIG_') and '=' in ln:
+                k, x = ln[7:].split('=', 1); v[k] = x.strip('"')
+    except OSError: pass
+    return v
+
+def pkg_menu():
+    groups = {}
+    for name, path, cust in pkg_recipes():
+        m = pkg_meta(path)
+        opt = 'PKG_' + name.upper().replace('-', '_')
+        desc = m.get('PKG_DESC', '')
+        title = '%s %s%s%s' % (name, m.get('PKG_VERSION', ''), ' (experimental)' if m.get('PKG_EXPERIMENTAL') else '', ' [custom]' if cust else '')
+        hlp = '%s\nRecipe: %s%s\nBuilt by `make build-deps` (scripts/pkg.sh); not part of the default image.' % (
+              desc, os.path.relpath(path, ROOT), ('\nBuilds first: ' + m['PKG_DEPS']) if m.get('PKG_DEPS') else '')
+        groups.setdefault('Custom packages' if cust else m.get('PKG_GROUP', 'Other'), []).append(B(opt, False, title, hlp))
+    kids = [M(g, *groups[g]) for g in sorted(groups, key=lambda g: (g == 'Custom packages', g))]
+    kids.append(S('PKG_CUSTOM', '', 'Extra recipe files/directories', 'Space separated .pkg files or directories with .pkg files (your own packages, see docs/PACKAGES.md). Re-open menuconfig to see them listed.'))
+    return M('Packages (optional, not built by default)', *kids)
+
 TREE = [
  M('General setup',
    B('MODE_DESKTOP', False, 'Desktop mode (framebuffer GUI)', 'Off = server build: full-screen console, no window/mouse/GUI code in the kernel or image at all.'),
@@ -47,6 +95,7 @@ TREE = [
      B('DESK_BFDI_THEME', True, 'BFDI theme', 'Never the default; `tkwall theme bfdi` switches to it.', 'MODE_DESKTOP')),
    B('LINUX_GUI', True, 'Run Linux GUI programs (tkx + X server on the framebuffer)', 'Adds /dev/fb0 and /dev/input/event* support.', 'MODE_DESKTOP')),
 ]
+TREE.append(pkg_menu())
 
 def flat(tree=None):
     for e in (TREE if tree is None else tree):
@@ -210,6 +259,12 @@ if __name__ == '__main__':
     v = load()
     if '--list' in sys.argv:
         for n, e in OPTS.items(): print('CONFIG_%s  %s' % (n, e[3]))
+        sys.exit(0)
+    if '--pkgs' in sys.argv:       # enabled packages, one line (used by build-deps.sh)
+        print(' '.join(n for n, p, c in pkg_recipes() if v.get('PKG_' + n.upper().replace('-', '_'))))
+        sys.exit(0)
+    if '--pkg-custom' in sys.argv:  # recipe files outside packages/ (CONFIG_PKG_CUSTOM)
+        print(' '.join(p for n, p, c in pkg_recipes() if os.path.dirname(os.path.abspath(p)) not in (os.path.abspath(os.path.join(ROOT, 'packages')), os.path.abspath(os.path.join(ROOT, 'packages/custom')))))
         sys.exit(0)
     if '--check' in sys.argv: sys.exit(check(v))
     if '--default' in sys.argv: save({n: e[2] for n, e in OPTS.items()}); print('wrote .config'); sys.exit(0)

@@ -1,0 +1,7 @@
+PKG_VERSION=1.5.6
+PKG_URL=https://github.com/facebook/zstd/releases/download/v$PKG_VERSION/zstd-$PKG_VERSION.tar.gz
+PKG_GROUP=Libraries
+PKG_DESC="Zstandard compression"
+PKG_KIND=app
+PKG_TYPE=custom
+pkg_build() { make -j"$JOBS" CC="$CC" LDFLAGS=-static zstd; install -D programs/zstd "$OUT/usr/bin/zstd"; }

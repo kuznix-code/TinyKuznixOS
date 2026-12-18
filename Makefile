@@ -60,6 +60,14 @@ build-deps:
 	scripts/build-deps.sh
 menuconfig:
 	python3 tools/menuconfig.py
+# optional packages (menuconfig -> Packages): `make pkgs` builds just those; `make pkg-new NAME=foo` writes a custom recipe template
+pkgs:
+	scripts/build-deps.sh musl
+pkg-new:
+	@[ -n "$(NAME)" ] || { echo "usage: make pkg-new NAME=mypackage"; exit 2; }
+	@[ ! -e packages/custom/$(NAME).pkg ] || { echo "packages/custom/$(NAME).pkg exists"; exit 1; }
+	@printf '%s\n' 'PKG_VERSION=1.0' 'PKG_URL=https://example.org/$(NAME)-$$PKG_VERSION.tar.gz' 'PKG_KIND=app          # app: into the image, lib: static library for other packages' 'PKG_TYPE=autotools   # autotools | meson | cmake | custom (define pkg_build)' 'PKG_DEPS=""' 'PKG_OPTS=""' 'PKG_GROUP=Utilities' 'PKG_DESC="what it is"' > packages/custom/$(NAME).pkg
+	@echo "wrote packages/custom/$(NAME).pkg - edit it, then enable it in 'make menuconfig' -> Packages -> Custom packages"
 defconfig:
 	python3 tools/menuconfig.py --default
 ifeq ($(NO_DEPS),1)

@@ -1,0 +1,7 @@
+PKG_VERSION=1.5.10
+PKG_URL=https://github.com/anholt/libepoxy/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenGL dispatch (needed by GTK3)"
+PKG_OPTS="-Dx11=false -Degl=no -Dglx=no -Dtests=false -Ddocs=false"

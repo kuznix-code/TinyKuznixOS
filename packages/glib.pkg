@@ -1,0 +1,8 @@
+PKG_VERSION=2.80.0
+PKG_URL=https://download.gnome.org/sources/glib/2.80/glib-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_DEPS="zlib libffi pcre2"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="GLib/GObject/GIO (static, no libmount, libintl provided by glib)"
+PKG_OPTS="-Dtests=false -Dlibmount=disabled -Dselinux=disabled -Dnls=disabled -Dman-pages=disabled -Dglib_debug=disabled -Dintrospection=disabled"
