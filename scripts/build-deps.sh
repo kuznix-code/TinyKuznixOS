@@ -280,10 +280,7 @@ build_fastfetch() {
     grep -q 'TKOS-DRM-STUBS' "$f" && return 0
     { echo '/* TKOS-DRM-STUBS: libdrm detection disabled */'
       for fn in $(grep -o 'ffDrmDetect[A-Za-z0-9_]*' "$f" | sort -u); do
-        case $fn in
-          ffDrmDetectAmdgpu) echo "const char* $fn(const void* a, void* b, const char* c) { (void)a; (void)b; (void)c; return \"libdrm support disabled\"; }" ;;
-          *) echo "const char* $fn(void* a, int b) { (void)a; (void)b; return \"libdrm support disabled\"; }" ;;
-        esac
+        echo "#define $fn(...) \"libdrm support disabled\""   # variadic macro: works for any signature
       done
       cat "$f"; } >"$f.new" && mv "$f.new" "$f"
   }

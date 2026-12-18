@@ -10,32 +10,24 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
   if [ -n "${MUSL_TARBALL:-}" ]; then
     mkdir -p "$SRC/musl" && tar -xf "$MUSL_TARBALL" -C "$SRC/musl" --strip-components=1
   else
-    # git.musl-libc.org often resets connections; GitHub's mirror first (git.musl-libc.org is unreachable from GitHub Actions), then the release tarball
-    MIRRORS="https://github.com/bminor/musl.git https://git.musl-libc.org/git/musl"
-    export GIT_TERMINAL_PROMPT=0   # never ask for a username
+    # The release tarball first (git.musl-libc.org resets connections and is unreachable from GitHub Actions; the GitHub "mirror"
+    # asks for credentials, so it is not used). Version: MUSL_VERSION, else the newest tag git.musl-libc.org reports within 15 s, else v1.2.5.
+    export GIT_TERMINAL_PROMPT=0
     VER=${MUSL_VERSION:-}
-    if [ -z "$VER" ]; then
-      for m in $MIRRORS; do
-        VER=$(timeout 60 git ls-remote --tags --refs "$m" 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
-        [ -n "$VER" ] && break
-      done
-      [ -n "$VER" ] || VER=v1.2.5
-    fi
+    [ -n "$VER" ] || VER=$(timeout 15 git ls-remote --tags --refs https://git.musl-libc.org/git/musl 'v1.*' 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+    [ -n "$VER" ] || VER=v1.2.5
     echo "musl $VER" >&2
     got=0
+    T="$SRC/musl.tar.gz"
     for i in 1 2; do
-      for m in $MIRRORS; do
-        rm -rf "$SRC/musl"
-        if timeout 180 git clone -q --depth 1 --branch "$VER" "$m" "$SRC/musl"; then got=1; break 2; fi
-        echo "musl: $m failed, trying the next mirror" >&2
-      done
-      sleep 5
+      if curl -fL --connect-timeout 20 --max-time 120 -o "$T" "https://musl.libc.org/releases/musl-${VER#v}.tar.gz" &&
+         mkdir -p "$SRC/musl" && tar -xf "$T" -C "$SRC/musl" --strip-components=1; then got=1; break; fi
+      rm -rf "$SRC/musl"; sleep 3
     done
     if [ $got = 0 ]; then
-      rm -rf "$SRC/musl"; mkdir -p "$SRC/musl"
-      T="$SRC/musl.tar.gz"
-      curl -fL --retry 3 -o "$T" "https://musl.libc.org/releases/musl-${VER#v}.tar.gz" &&
-        tar -xf "$T" -C "$SRC/musl" --strip-components=1 || { echo "could not fetch musl (try MUSL_TARBALL=/path/musl-${VER#v}.tar.gz)" >&2; exit 1; }
+      echo "musl: tarball failed, trying git" >&2
+      timeout 120 git clone -q --depth 1 --branch "$VER" https://git.musl-libc.org/git/musl "$SRC/musl" ||
+        { echo "could not fetch musl (try MUSL_TARBALL=/path/musl-${VER#v}.tar.gz)" >&2; exit 1; }
     fi
   fi
  (cd "$SRC/musl" &&
