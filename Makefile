@@ -34,7 +34,9 @@ FW    ?= $(patsubst "%",%,$(CONFIG_FIRMWARE_FILES))
 cfg = $(if $(filter n,$(CONFIG_$(1))),0,1)
 CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_RTL8169 DRV_VIRTIO_NET DRV_USB DRV_USB_NET DRV_BLK DESK_BFDI_THEME DESK_WIN11_THEME DESK_APPMENU SOUND SOUND_STARTUP SOUND_SHUTDOWN LINUX_GUI,-DCONFIG_$(o)=$(call cfg,$(o)))
 # server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
-MODE    ?= $(if $(filter y,$(CONFIG_MODE_DESKTOP)),desktop,server)
+# PROFILE=tv|phone|pda|tablet|oldphone: desktop ISO that boots into the device launcher (tklauncher)
+PROFILE ?=
+MODE    ?= $(if $(PROFILE),desktop,$(if $(filter y,$(CONFIG_MODE_DESKTOP)),desktop,server))
 PACKS   ?= $(patsubst "%",%,$(CONFIG_PACKS))
 ifeq ($(filter $(MODE),server desktop),)
 $(error MODE must be server or desktop)
@@ -46,7 +48,7 @@ KCFLAGS := -DTK_DESKTOP=$(TKDESK) $(CFGFLAGS) -target x86_64-unknown-windows -ff
 # Build variants:  MODE=server|desktop (default server = no desktop).  Both carry busybox + apk when `make build-deps` has run.
 UCC     ?= $(or $(wildcard $(DEPSDIR)/musl/bin/musl-gcc),musl-gcc)
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic $(CFGFLAGS) -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
+UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
 # the "-builtin" suffix is kept so older installs still find their <variant>.latest update manifest
@@ -83,6 +85,8 @@ iso: $(OUT)/tinykuznixos-$(ARCH).iso
 # changing MODE (server <-> desktop) must rebuild the kernel objects: TK_DESKTOP is compiled in
 $(OUT)/mode.stamp: FORCE
 	@mkdir -p $(OUT); echo "$(MODE) $(CFGFLAGS)" | cmp -s - $@ || echo "$(MODE) $(CFGFLAGS)" > $@
+$(OUT)/profile.stamp: FORCE
+	@mkdir -p $(OUT); echo "$(PROFILE)" | cmp -s - $@ || echo "$(PROFILE)" > $@
 FORCE:
 
 $(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h $(OUT)/mode.stamp
@@ -133,7 +137,7 @@ $(OUT)/payload.tar: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/grub/core.img 
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
 # initrd-base.tar is the installed system; initrd.tar (the live medium) additionally carries the installer payload.
-$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) $(wildcard $(DEPSROOT)/bin/busybox) tools/terminfo-install.sh Makefile
+$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) $(wildcard $(DEPSROOT)/bin/busybox) tools/terminfo-install.sh Makefile $(OUT)/profile.stamp
 	rm -rf $(OUT)/stage && mkdir -p $(OUT)/stage
 	[ ! -d "$(DEPSROOT)" ] || cp -a "$(DEPSROOT)/." $(OUT)/stage/
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
@@ -142,12 +146,12 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	for f in $(FW); do [ -f "$(FWDIR)/$$f" ] || { echo "FW: $(FWDIR)/$$f not found"; exit 1; }; mkdir -p "$(OUT)/stage/lib/firmware/$$(dirname $$f)"; cp "$(FWDIR)/$$f" "$(OUT)/stage/lib/firmware/$$f"; done
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
-	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tksettings $(OUT)/root/bin/tkinstgui $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tksettings $(OUT)/root/bin/tkinstgui $(OUT)/root/bin/tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
 	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(or $(CONFIG_DESK_WALLPAPER),y))),mkdir -p $(OUT)/stage/usr/share/wallpapers && cp assets/wallpapers/*.jpg $(OUT)/stage/usr/share/wallpapers/)
 	$(if $(filter n,$(CONFIG_SOUND)),,mkdir -p $(OUT)/stage/usr/share/sounds && cp assets/sounds/*.wav $(OUT)/stage/usr/share/sounds/)
 	$(if $(filter-out n,$(CONFIG_LINUX_GUI)),cp scripts/tkx $(OUT)/stage/usr/bin/tkx && chmod +x $(OUT)/stage/usr/bin/tkx && mkdir -p $(OUT)/stage/etc/X11/xorg.conf.d && cp assets/xorg-tk.conf $(OUT)/stage/etc/X11/xorg.conf.d/10-tinykuznix.conf)
 	ln -sf tkinstall $(OUT)/stage/usr/bin/tkupdate
-	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n' > $(OUT)/stage/etc/tk.conf
+	printf 'mode=$(MODE)\ninit=/sbin/tkinit\n$(if $(PROFILE),profile=$(PROFILE)\n)' > $(OUT)/stage/etc/tk.conf
 	printf 'version=$(VERSION)\nvariant=$(VARIANT)\n' > $(OUT)/stage/etc/tk-release
 	# apk: package database, signing keys and the repositories (Alpine $(ALPINE_VERSION))
 	mkdir -p $(OUT)/stage/etc/apk/keys $(OUT)/stage/lib/apk/db $(OUT)/stage/var/cache/apk $(OUT)/stage/etc/apk/cache

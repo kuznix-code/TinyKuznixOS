@@ -364,7 +364,7 @@ int gui_menu_set(const char *buf, int len);
 int gui_menu_poll(void);
 void gui_hold_set(int on);
 void gui_wheel(int d);
-int gui_win_create(int w, int h, const char *title, int owner);
+int gui_win_create(int w, int h, const char *title, int owner, int flags);
 int gui_win_present(int id, u64 ubuf, int y0, int y1, int owner);
 int gui_win_event(int id, u64 uout, int owner);
 int gui_win_size(int id, int owner);

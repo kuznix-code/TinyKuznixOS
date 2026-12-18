@@ -77,6 +77,37 @@ jobs:
             build/amd64/tinykuznixos-${{ matrix.mode }}-amd64.update.tar
             build/amd64/${{ matrix.mode }}-builtin.latest
 
+  # Device profiles (desktop mode + full-screen launcher): TV, phone, PDA, tablet, old (feature) phone
+  profile:
+    name: ${{ matrix.profile }} ISO
+    needs: deps
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [tv, phone, pda, tablet, oldphone]
+    env:
+      ALPINE_VERSION: ${{ github.event.inputs.alpine_version || '3.25' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          echo 'APT::Architecture-Variants "amd64";' | sudo tee /etc/apt/apt.conf.d/99baseline-variants
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $APT_DEPS
+      - uses: actions/download-artifact@v4
+        with:
+          name: deps-amd64
+      - name: Unpack build-deps result
+        run: mkdir -p build/deps && tar -C build/deps -xzf deps-amd64.tar.gz
+      - name: Build
+        run: |
+          make NO_DEPS=1 PROFILE=${{ matrix.profile }} iso
+          mv build/amd64/tinykuznixos-amd64.iso build/amd64/tinykuznixos-${{ matrix.profile }}-amd64.iso
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinykuznixos-${{ matrix.profile }}-amd64-iso
+          path: build/amd64/tinykuznixos-${{ matrix.profile }}-amd64.iso
+
   # arm64 (initial, server only): builds the AArch64 boot path (serial, timer, memory, MMU, vectors) and boots it in QEMU;
   # the rest of the kernel is not ported yet (arch/arm64/README.md).
   arm64:

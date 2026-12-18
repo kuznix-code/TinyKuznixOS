@@ -4,6 +4,24 @@ A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in 
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
 starts a systemd/OpenRC-style init with boot progress, and gives you a shell. Early prototype: **amd64 only**.
 
+## Screenshots
+
+| Windows XP theme | TinyKuznixOS 0.1.x theme |
+|---|---|
+| ![XP](docs/images/theme-winxp.png) | ![0.1.x](docs/images/theme-tkos01.png) |
+
+Device profiles (`make PROFILE=tv|phone|pda|tablet|oldphone`, amd64): a desktop-mode ISO that boots into a full-screen launcher (`tklauncher`; mouse/touch, arrows + Enter, digits).
+
+| TV | Phone | Tablet |
+|---|---|---|
+| ![TV](docs/images/profile-tv.png) | ![Phone](docs/images/profile-phone.png) | ![Tablet](docs/images/profile-tablet.png) |
+
+| PDA | Old phone (feature phone, T9-style menu) |
+|---|---|
+| ![PDA](docs/images/profile-pda.png) | ![Old phone](docs/images/profile-oldphone.png) |
+
+The launcher tiles are real (Terminal, Settings, Network, Install, Restart, Power off); the profiles change layout, scale and look only - there are no phone/TV drivers (modem, remote control, ...) yet.
+
 ## Build
 
 ```
@@ -112,6 +130,9 @@ See docs/ROADMAP.md. License: MIT (font data derived from DejaVu Sans Mono, Bits
 `make menuconfig` (curses; `make defconfig` for defaults) writes `.config`: desktop/server mode, drivers (I2C-HID touchpad, xHCI USB, disk, e1000, virtio-net), desktop wallpapers/BFDI theme, Alpine packages. Unset options stay enabled.
 
 ## 0.2.0.beta3 highlights
+* `tkinstall --update` / `tkupdate` supports **https** (OpenSSL, certificate and host name always verified, CA bundle in `/etc/ssl/certs`).
+* Optional packages (none by default): `make menuconfig` -> Packages (30 recipes incl. GTK 3 chain, lua, curl, tmux...), custom recipes via `make pkg-new NAME=x`; see docs/PACKAGES.md.
+* RTL8169 PHY autonegotiation; I2C-HID touchpad diagnostics and `i2c_hid_addr=` / `i2c_hid_base=` in `/etc/tk.conf`.
 * Windows 11 style desktop (taskbar, start menu = application launcher for `.desktop` files, rounded window, win11-bloom wallpaper); `tkwall theme win11|win11dark|classic|bfdi`.
 * Smooth window dragging and batched terminal drawing; wallpaper kept as RGB565 (<= 1280x720). RAM shown is what the OS really uses (~5 MB server, ~8-12 MB desktop in QEMU).
 * Intel HDA sound: startup/shutdown sounds (`make menuconfig` -> SOUND*), `tkplay`.

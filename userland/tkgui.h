@@ -26,7 +26,7 @@ enum { GEV_MOUSE = 1, GEV_KEY = 2, GEV_CLOSE = 3, GEV_WHEEL = 4 };
 #define C_OK 0x2e8b57
 #define C_BAD 0xc0392b
 
-static int gw_open(gwin *g, int w, int h, const char *title) {
+__attribute__((unused)) static int gw_open(gwin *g, int w, int h, const char *title) {
     long id = syscall(1030, (long)w, (long)h, title);
     if (id < 0) return -1;
     long sz = syscall(1034, id);
@@ -38,7 +38,7 @@ static int gw_open(gwin *g, int w, int h, const char *title) {
 }
 static void gw_present(gwin *g) { syscall(1031, (long)g->id, g->px, 0L, (long)g->h); }
 static int gw_event(gwin *g, struct gev *e) { return syscall(1032, (long)g->id, e) == 1; }
-static void gw_close(gwin *g) { syscall(1033, (long)g->id); }
+__attribute__((unused)) static void gw_close(gwin *g) { syscall(1033, (long)g->id); }
 static void gw_rect(gwin *g, int x, int y, int w, int h, uint32_t c) {
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
@@ -60,7 +60,7 @@ __attribute__((unused)) static void gw_img(gwin *g, int x, int y, int w, int h, 
         if (x + i >= 0 && x + i < g->w && y + j >= 0 && y + j < g->h) g->px[(y + j) * g->w + x + i] = src[j * w + i];
 }
 static int gw_in(int x, int y, int rx, int ry, int rw, int rh) { return x >= rx && x < rx + rw && y >= ry && y < ry + rh; }
-static void gw_button(gwin *g, int x, int y, int w, int h, const char *label, int hot, uint32_t bg) {
+__attribute__((unused)) static void gw_button(gwin *g, int x, int y, int w, int h, const char *label, int hot, uint32_t bg) {
     gw_rect(g, x, y, w, h, 0xb0b8c2); gw_rect(g, x + 1, y + 1, w - 2, h - 2, hot ? C_BTN_HI : bg);
     gw_text(g, x + (w - (int)strlen(label) * 8) / 2, y + (h - 16) / 2, label, C_TXT);
 }

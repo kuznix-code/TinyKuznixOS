@@ -85,8 +85,10 @@ static int wx, wy;
 /* ---- app windows: userland programs own a pixel surface (syscalls 1030-1034); the kernel composes, focuses, moves and closes them ---- */
 #define NAPP 8
 struct gev { s32 type, a, b, c; };        /* type 1 mouse (a,b = client x,y; c = buttons), 2 key (a = byte), 3 close request, 4 wheel (a = delta) */
-struct awin { int used, owner, x, y, w, h, min; char title[32]; u32 *buf; struct gev q[64]; int qh, qt; };
+struct awin { int used, owner, x, y, w, h, min, fs; char title[32]; u32 *buf; struct gev q[64]; int qh, qt; };
 static struct awin apps[NAPP];
+#define AX0(a) ((a)->fs ? 0 : 1)            /* client origin inside the window frame; a fullscreen (borderless) window has no frame */
+#define AY0(a) ((a)->fs ? 0 : TITLE_H)
 static int aorder[NAPP], norder;           /* z-order, bottom -> top */
 static int app_focus = -1, adrag = -1, adx, ady, acap = -1, alastx = -1, alasty = -1;
 static void apps_after_term(void);
@@ -382,14 +384,23 @@ static void menu_draw(void) {
     rect(x + w - 190, y + h - 42, 82, 30, t->menu_hi); text(x + w - 182, y + h - 34, "Restart", t->menu_txt, t->menu_hi);
     rect(x + w - 100, y + h - 42, 90, 30, t->menu_hi); text(x + w - 92, y + h - 34, "Shut down", t->menu_txt, t->menu_hi);
 }
-static void awin_geom(int i, int *x, int *y, int *w, int *h) { *x = apps[i].x; *y = apps[i].y; *w = apps[i].w + 2; *h = apps[i].h + TITLE_H + 1; }
+static void awin_geom(int i, int *x, int *y, int *w, int *h) {
+    *x = apps[i].x; *y = apps[i].y;
+    if (apps[i].fs) { *w = apps[i].w; *h = apps[i].h; return; }
+    *w = apps[i].w + 2; *h = apps[i].h + TITLE_H + 1;
+}
+/* topmost visible fullscreen app (device profiles: launcher), or -1 */
+static int fs_top(void) {
+    for (int z = norder - 1; z >= 0; z--) { struct awin *a = &apps[aorder[z]]; if (a->used && !a->min) return a->fs ? aorder[z] : -1; }
+    return -1;
+}
 static void awin_blit(int i, int r0, int r1) { /* client rows [r0, r1) */
     struct awin *a = &apps[i];
     for (int r = r0; r < r1; r++) {
-        int sy = a->y + TITLE_H + r;
+        int sy = a->y + AY0(a) + r;
         if (sy < 0 || sy >= H) continue;
         for (int c = 0; c < a->w; c++) {
-            int sx = a->x + 1 + c;
+            int sx = a->x + AX0(a) + c;
             if (sx >= 0 && sx < W) fb[(u64)sy * S + sx] = cv(a->buf[r * a->w + c]);
         }
     }
@@ -397,6 +408,7 @@ static void awin_blit(int i, int r0, int r1) { /* client rows [r0, r1) */
 static void awin_draw(int i) {
     struct awin *a = &apps[i];
     if (!a->used || a->min) return;
+    if (a->fs) { awin_blit(i, 0, a->h); return; }
     const struct theme *t = &TH;
     int x, y, w, h; awin_geom(i, &x, &y, &w, &h);
     rect(x, y, w, h, t->frame);
@@ -845,6 +857,7 @@ static void menu_toggle(void) {
     menu_draw();
 }
 static void click(int x, int y) {
+    { int ft = fs_top(); if (ft >= 0) { acap = ft; alastx = -1; aev(ft, 1, x, y, 1); return; } } /* fullscreen app: it gets every click */
     int sx, sw, tx, by = bar_y();
     start_geom(&sx, &sw, &tx);
     if (menu_open) {
@@ -938,13 +951,13 @@ void gui_mouse(int dx, int dy, int btn) {
     } else adrag = -1;
     if (acap >= 0 && apps[acap].used) { /* button held inside an app window: motion and release go to it */
         int ax, ay, aw, ah; awin_geom(acap, &ax, &ay, &aw, &ah);
-        int cx2 = mx - ax - 1, cy2 = my - ay - TITLE_H;
+        int cx2 = mx - ax - AX0(&apps[acap]), cy2 = my - ay - AY0(&apps[acap]);
         if (cx2 != alastx || cy2 != alasty || !(btn & 1)) aev(acap, 1, cx2, cy2, btn & 1);
         alastx = cx2; alasty = cy2;
         if (!(btn & 1)) acap = -1;
     } else if (app_focus >= 0 && apps[app_focus].used && !apps[app_focus].min) { /* hover */
         int ax, ay, aw, ah; awin_geom(app_focus, &ax, &ay, &aw, &ah);
-        int cx2 = mx - ax - 1, cy2 = my - ay - TITLE_H;
+        int cx2 = mx - ax - AX0(&apps[app_focus]), cy2 = my - ay - AY0(&apps[app_focus]);
         if (cx2 >= 0 && cy2 >= 0 && cx2 < apps[app_focus].w && cy2 < apps[app_focus].h && (cx2 != alastx || cy2 != alasty)) { aev(app_focus, 1, cx2, cy2, 0); alastx = cx2; alasty = cy2; }
     }
     if (!(btn & 1)) { if (drag && drag_pend) drag_apply(); drag = 0; }
@@ -976,11 +989,13 @@ void gui_hold_set(int on) { /* a Linux GUI program (X server) owns the screen: s
 }
 
 /* ---- window API (syscalls 1030-1034) ---- */
-int gui_win_create(int w, int h, const char *title, int owner) {
+int gui_win_create(int w, int h, const char *title, int owner, int flags) {
     if (!gui_on) return -19;
+    int fs = flags & 1;                       /* bit 0: fullscreen, borderless, covers the taskbar */
+    if (fs) { w = W; h = H; }
     if (w < 64 || h < 48) return -22;
-    if (w > W - 40) w = W - 40;
-    if (h > wa_y1() - wa_y0() - TITLE_H - 20) h = wa_y1() - wa_y0() - TITLE_H - 20;
+    if (!fs && w > W - 40) w = W - 40;
+    if (!fs && h > wa_y1() - wa_y0() - TITLE_H - 20) h = wa_y1() - wa_y0() - TITLE_H - 20;
     int i = -1;
     for (int k = 0; k < NAPP; k++) if (!apps[k].used) { i = k; break; }
     if (i < 0) return -24;
@@ -989,16 +1004,17 @@ int gui_win_create(int w, int h, const char *title, int owner) {
     for (u64 k = 0; k < (u64)w * h; k++) b[k] = 0xf0f0f0;
     struct awin *a = &apps[i];
     memset(a, 0, sizeof *a);
-    a->used = 1; a->owner = owner; a->w = w; a->h = h; a->buf = b;
+    a->used = 1; a->owner = owner; a->w = w; a->h = h; a->buf = b; a->fs = fs;
     strncpy0(a->title, title, sizeof a->title);
     int n = 0; for (int k = 0; k < NAPP; k++) if (apps[k].used) n++;
     int x = (W - w - 2) / 2 + 24 * ((n - 1) % 5), y = wa_y0() + (wa_y1() - wa_y0() - h - TITLE_H - 1) / 2 + 24 * ((n - 1) % 5);
     if (x < 0) x = 0;
     if (y < wa_y0()) y = wa_y0();
+    if (fs) { x = 0; y = 0; }
     a->x = x; a->y = y;
     order_raise(i); app_focus = i;
     mouse_hide();
-    anim_rect(x + w / 2, y + h / 2, 8, 8, x, y, w + 2, h + TITLE_H + 1);
+    if (!fs) anim_rect(x + w / 2, y + h / 2, 8, 8, x, y, w + 2, h + TITLE_H + 1);
     desktop_draw();
     mouse_show();
     return i;
@@ -1053,6 +1069,7 @@ void gui_idle(void) {
     u64 s = uptime_ms() / 1000;
     if (s != last_bar) {
         last_bar = s;
+        if (fs_top() >= 0) return;          /* a fullscreen app owns the whole screen */
         mouse_hide();
         bar_draw();
         mouse_show();

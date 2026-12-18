@@ -31,6 +31,7 @@
 #define N "\033[0m"
 
 static int n_ok, n_fail;
+static char profile_[16];   /* profile= in /etc/tk.conf */
 static char hostname_[64] = "tinykuznix", shell_[128] = "", tty_[64] = "/dev/console";
 static int banner = 1;
 
@@ -272,9 +273,13 @@ int main(int argc, char **argv) {
 
     /* mode=desktop: the machine booted into the same text console as server mode; now that the final target is
      * reached the desktop replaces it (a no-op in server mode) */
+    { FILE *cf = fopen("/etc/tk.conf", "r"); char l[96]; while (cf && fgets(l, sizeof l, cf)) if (!strncmp(l, "profile=", 8)) { snprintf(profile_, sizeof profile_, "%s", l + 8); profile_[strcspn(profile_, "\r\n")] = 0; } if (cf) fclose(cf); }
     if (syscall(1008) > 0) {
         usleep(700000); syscall(1007);
         if (!fork()) { execl("/usr/bin/tkwall", "tkwall", "apply", (char *)NULL); _exit(0); }
+        if (profile_[0] && access("/usr/bin/tklauncher", X_OK) == 0 && !fork()) {   /* device profile: full-screen launcher, restarted when it exits (its Terminal tile leaves it) */
+            setsid(); for (;;) { pid_t c = fork(); if (!c) { execl("/usr/bin/tklauncher", "tklauncher", profile_, (char *)NULL); _exit(1); } int st; waitpid(c, &st, 0); if (WIFEXITED(st) && !WEXITSTATUS(st)) break; sleep(1); }   /* exit 0 = Terminal tile: stay in the console */
+        }
         if (access("/usr/bin/tkapps", X_OK) == 0 && !fork()) { setsid(); execl("/usr/bin/tkapps", "tkapps", (char *)NULL); _exit(0); } /* start-menu launcher */
     }
     play_sound("startup");

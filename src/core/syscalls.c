@@ -71,7 +71,7 @@ s64 tk_syscall_dispatch(struct regs *r) {
         char tt[32]; int n = 0;
         while (n < 31) { char ch; if (copy_from_user(&ch, A2 + n, 1)) return -EFAULT; if (!ch) break; tt[n++] = ch; }
         tt[n] = 0;
-        return gui_win_create((int)A0, (int)A1, tt, current->tgid);
+        return gui_win_create((int)A0, (int)A1, tt, current->tgid, (int)A3);
     }
     case 1031: return gui_win_present((int)A0, A1, (int)A2, (int)A3, current->tgid); /* win_present(id, pixels, y0, y1) */
     case 1032: return gui_win_event((int)A0, A1, current->tgid);                      /* win_event(id, struct {s32 type,a,b,c} *) -> 1/0 */
