@@ -69,3 +69,13 @@ __attribute__((unused)) static void gw_spawn(const char *cmd) {
     pid_t p = fork();
     if (p == 0) { setsid(); execl("/bin/sh", "sh", "-c", cmd, (char *)NULL); _exit(127); }
 }
+
+/* run argv with stdout+stderr on a pipe (no shell involved); returns the read end, *pid = child */
+__attribute__((unused)) static int gw_run(char *const av[], pid_t *pid) {
+    int p[2];
+    if (pipe(p)) return -1;
+    pid_t c = fork();
+    if (c == 0) { setsid(); dup2(p[1], 1); dup2(p[1], 2); close(p[0]); close(p[1]); execvp(av[0], av); _exit(127); }
+    close(p[1]); *pid = c;
+    return p[0];
+}

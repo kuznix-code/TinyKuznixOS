@@ -13,7 +13,7 @@ static gwin g;
 static int sel = -1, alongside, state; /* 0 choose, 1 confirm, 2 running, 3 done, 4 failed */
 static int hover = -1;
 static char logb[6000]; static int logn;
-static FILE *pipe_f;
+static int pipe_fd = -1; static pid_t child_pid;
 
 static int is_whole(const char *n) { /* sda, vda, nvme0n1, mmcblk0 (not partitions) */
     size_t l = strlen(n);
@@ -70,21 +70,29 @@ static void draw(void) {
     gw_present(&g);
 }
 static void start_install(void) {
-    char cmd[200];
-    snprintf(cmd, sizeof cmd, "tkinstall --yes --disk %s %s 2>&1", disks[sel].name, alongside ? "--keep" : "--erase");
-    pipe_f = popen(cmd, "r");
-    if (!pipe_f) { state = 4; return; }
-    fcntl(fileno(pipe_f), F_SETFL, O_NONBLOCK);
+    char *av[8]; int n = 0;
+    av[n++] = "tkinstall"; av[n++] = "--yes"; av[n++] = "--disk"; av[n++] = disks[sel].name; av[n++] = alongside ? "--keep" : "--erase"; av[n] = NULL;
+    pipe_fd = gw_run(av, &child_pid);
+    if (pipe_fd < 0) { state = 4; return; }
+    fcntl(pipe_fd, F_SETFL, O_NONBLOCK);
     logn = 0; logb[0] = 0; state = 2;
 }
 static void pump(void) {
-    if (state != 2 || !pipe_f) return;
+    if (state != 2 || pipe_fd < 0) return;
     char b[512]; ssize_t n;
-    while ((n = read(fileno(pipe_f), b, sizeof b)) > 0) {
+    while ((n = read(pipe_fd, b, sizeof b)) > 0) {
         if (logn + n >= (int)sizeof logb) { memmove(logb, logb + sizeof logb / 2, logn - sizeof logb / 2); logn -= sizeof logb / 2; }
-        memcpy(logb + logn, b, n); logn += (int)n; logb[logn] = 0;
+        static int esc; /* strip ANSI colour sequences */
+        for (ssize_t i = 0; i < n; i++) {
+            unsigned char ch = (unsigned char)b[i];
+            if (esc == 0 && ch == 0x1b) { esc = 1; continue; }
+            if (esc == 1) { esc = (ch == '[') ? 2 : 0; continue; }
+            if (esc == 2) { if (ch >= 0x40 && ch <= 0x7e) esc = 0; continue; }
+            logb[logn++] = (char)ch;
+        }
+        logb[logn] = 0;
     }
-    if (n == 0) { int st = pclose(pipe_f); pipe_f = NULL; state = (st == 0) ? 3 : 4; }
+    if (n == 0) { int st = 0; waitpid(child_pid, &st, 0); close(pipe_fd); pipe_fd = -1; state = (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 3 : 4; }
 }
 static int hit(int x, int y) {
     if (state == 0 || state == 1) {

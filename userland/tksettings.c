@@ -2,6 +2,7 @@
 #include <dirent.h>
 #include <signal.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #include "third_party/stb_image.h"
@@ -66,16 +67,26 @@ static void load_walls(void) {
     for (int i = 0; i < nwalls; i++) { thumb[i] = load_scaled(walls[i], TW, TH); if (!strcmp(walls[i], cur_wall)) sel_wall = i; }
     if (sel_wall < 0 && nwalls) sel_wall = 0;
 }
-static void run_capture(const char *cmd) {
+static void run_capture(char *const av[]) {
     gw_rect(&g, SIDE + 10, 60, g.w - SIDE - 20, 20, C_BG); gw_text(&g, SIDE + 12, 60, "Working...", C_DIM); gw_present(&g);
-    FILE *p = popen(cmd, "r"); size_t n = 0;
-    if (p) { n = fread(out, 1, sizeof out - 1, p); pclose(p); }
+    pid_t pid; size_t n = 0;
+    int fd = gw_run(av, &pid);
+    if (fd >= 0) { ssize_t r; while (n < sizeof out - 1 && (r = read(fd, out + n, sizeof out - 1 - n)) > 0) n += (size_t)r; close(fd); waitpid(pid, NULL, 0); }
     out[n] = 0; out_set = 1;
+    char *w = out; int esc = 0; /* drop ANSI colour codes */
+    for (char *r = out; *r; r++) {
+        unsigned char ch = (unsigned char)*r;
+        if (!esc && ch == 0x1b) { esc = 1; continue; }
+        if (esc == 1) { esc = ch == '[' ? 2 : 0; continue; }
+        if (esc == 2) { if (ch >= 0x40 && ch <= 0x7e) esc = 0; continue; }
+        *w++ = *r;
+    }
+    *w = 0;
 }
 static void text_block(int x, int y, const char *s, int maxlines, uint32_t col) {
-    char line[160]; int n = 0;
+    char line[160]; int n = 0, cols = (g.w - x - 16) / 8; if (cols > 150) cols = 150;
     while (*s && n < maxlines) {
-        int l = 0; while (*s && *s != '\n' && l < (int)sizeof line - 1) line[l++] = *s++;
+        int l = 0; while (*s && *s != '\n' && l < cols) line[l++] = *s++; /* long lines wrap */
         if (*s == '\n') s++;
         line[l] = 0; gw_text(&g, x, y + n * 18, line, col); n++;
     }
@@ -169,7 +180,7 @@ static int hit(int x, int y) {
 }
 static void act(int h) {
     char cmd[200];
-    if (h >= 100 && h < 106) { tab = h - 100; out_set = 0; if (tab == 3) run_capture("ifconfig 2>&1"); }
+    if (h >= 100 && h < 106) { tab = h - 100; out_set = 0; if (tab == 3) run_capture((char *[]){"tkbox", "ifconfig", NULL}); }
     else if (h >= 300) { sel_wall = h - 300; }
     else if (h == 1 && sel_wall >= 0) { snprintf(cmd, sizeof cmd, "tkwall set %s", walls[sel_wall]); gw_spawn(cmd); snprintf(cur_wall, sizeof cur_wall, "%s", walls[sel_wall]); }
     else if (h == 2) { gw_spawn("tkwall next"); }
@@ -182,9 +193,9 @@ static void act(int h) {
     }
     else if (h == 10) gw_spawn("tkplay /usr/share/sounds/startup.wav");
     else if (h == 11) gw_spawn("tkplay /usr/share/sounds/shutdown.wav");
-    else if (h == 20) run_capture("ifconfig 2>&1");
-    else if (h == 21) run_capture("dhcp 2>&1");
-    else if (h == 30) run_capture("tkupdate --check 2>&1");
+    else if (h == 20) run_capture((char *[]){"tkbox", "ifconfig", NULL});
+    else if (h == 21) run_capture((char *[]){"tkbox", "dhcp", NULL});
+    else if (h == 30) run_capture((char *[]){"tkupdate", "--check", NULL});
     else if (h == 31) gw_spawn("tkupdate --yes > /tmp/tkupdate.log 2>&1");
 }
 int main(void) {

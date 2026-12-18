@@ -6,7 +6,7 @@
 ARCH    ?= amd64
 OUT     := build/$(ARCH)
 OVERLAY ?= rootfs-overlay
-DEPSDIR := build/deps/$(ARCH)
+DEPSDIR ?= build/deps/$(ARCH)
 # DEPSROOT: static busybox / apk / nano / fastfetch installed by scripts/build-deps.sh
 DEPSROOT := $(DEPSDIR)/rootfs
 
@@ -140,6 +140,8 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	# tkbox stays (tkinit's boot units use its dhcp/ifconfig); its applets only fill the names busybox does not provide
 	cp $(OUT)/root/bin/tkbox $(OUT)/stage/bin/tkbox
 	for a in `$(OUT)/root/bin/tkbox --list`; do [ -e $(OUT)/stage/bin/$$a ] || [ -L $(OUT)/stage/bin/$$a ] || [ -e $(OUT)/stage/usr/bin/$$a ] || ln -sf tkbox $(OUT)/stage/bin/$$a; done
+	# busybox's ifconfig reads /proc/net/dev and ioctls this kernel does not have: the kernel-specific tkbox versions win
+	for a in ifconfig dhcp; do rm -f $(OUT)/stage/bin/$$a $(OUT)/stage/sbin/$$a $(OUT)/stage/usr/bin/$$a $(OUT)/stage/usr/sbin/$$a; ln -sf tkbox $(OUT)/stage/bin/$$a; done
 	for a in reboot poweroff halt; do [ -e $(OUT)/stage/sbin/$$a ] || [ -L $(OUT)/stage/sbin/$$a ] || ln -sf ../bin/tkbox $(OUT)/stage/sbin/$$a; done
 	# the default /bin/sh is tksh (busybox's ash stays reachable as `ash`; tksh hands scripts and -c to it, see userland/tksh.c)
 	ln -sf tksh $(OUT)/stage/bin/sh

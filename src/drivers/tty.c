@@ -72,8 +72,12 @@ static void flush_line(void) {
     curlen = 0;
 }
 
+static void tty_input_raw(int c);
 void tty_input(int c) {
     if (gui_key_hook(c)) return; /* a focused app window (desktop) takes the key */
+    tty_input_raw(c);
+}
+static void tty_input_raw(int c) {
     u8 ch = (u8)c;
     if (tio.iflag & ICRNL) { if (ch == '\r') ch = '\n'; }
     else if ((tio.iflag & IGNCR) && ch == '\r') return;
@@ -228,7 +232,7 @@ s64 tty_ioctl(u64 req, u64 arg) {
     case 0x4B3A: gui_hold_set(arg == 1); return 0;  /* KDSETMODE: KD_GRAPHICS (an X server) takes the screen away from the desktop, KD_TEXT gives it back */
     case 0x4B44: case 0x4B45: return 0;            /* KDSKBMODE */
     case 0x4B46: { u32 v = 3; return copy_to_user(arg, &v, 4); } /* KDGKBMODE: unicode */
-    case 0x5412: { u8 c; if (copy_from_user(&c, arg, 1)) return -EFAULT; tty_input(c); return 0; } /* TIOCSTI: tkapps types commands into the terminal */
+    case 0x5412: { u8 c; if (copy_from_user(&c, arg, 1)) return -EFAULT; tty_input_raw(c); return 0; } /* TIOCSTI: tkapps types commands into the terminal */
     case 0x5600: { u32 v = 1; return copy_to_user(arg, &v, 4); }          /* VT_OPENQRY: vt1 */
     case 0x5601: { u8 m[8] = {0}; return copy_to_user(arg, m, 8); }        /* VT_GETMODE: VT_AUTO */
     case 0x5602: case 0x5605: case 0x5606: case 0x5607: return 0;       /* VT_SETMODE / RELDISP / ACTIVATE / WAITACTIVE */
