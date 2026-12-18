@@ -19,10 +19,13 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
     echo "musl $VER" >&2
     got=0
     T="$SRC/musl.tar.gz"
-    for i in 1 2; do
-      if curl -fL --connect-timeout 20 --max-time 120 -o "$T" "https://musl.libc.org/releases/musl-${VER#v}.tar.gz" &&
+    V=${VER#v}
+    for url in "https://musl.libc.org/releases/musl-$V.tar.gz" \
+               "https://toolchains.bootlin.com/downloads/releases/sources/musl-$V/musl-$V.tar.gz" \
+               "https://musl.libc.org/releases/musl-$V.tar.gz"; do     # (the first mirror gets a second try)
+      if curl -fL --connect-timeout 20 --max-time 120 -o "$T" "$url" &&
          mkdir -p "$SRC/musl" && tar -xf "$T" -C "$SRC/musl" --strip-components=1; then got=1; break; fi
-      rm -rf "$SRC/musl"; sleep 3
+      echo "musl: $url failed" >&2; rm -rf "$SRC/musl"; sleep 2
     done
     if [ $got = 0 ]; then
       echo "musl: tarball failed, trying git" >&2
