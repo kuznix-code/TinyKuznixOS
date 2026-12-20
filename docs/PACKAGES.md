@@ -72,3 +72,5 @@ Groups **Waydroid** (waydroid, lxc, nftables, libgbinder, python-gbinder ...) an
 ## AI tools, ArtCraft and Darling
 Group **AI tools**: `opencode` (anomalyco/opencode, v2.2.7 was the newest release I could see, from a Nov 2026 page; override with `OPENCODE_VERSION`), `opencode-extra`, `claude-desktop-extra` (patrickjaja/claude-desktop-extra). Group **ArtCraft**: photocraft, vectorcraft, filmcraft, lightcraft, printcraft, effectcraft, designcraft. Group **Compatibility**: `darling` (v0.1.20260608).
 Uncertain bits: the ArtCraft repo/build, which project "opencode-extra" means (I picked crueber/opencode-extras), and the claude-desktop-extra layout are guesses, and the install steps are stubs. None of these can run on this kernel (Electron/GUI/dynamic linking; Darling needs a Mach kernel module).
+
+`fla2anim` (kuznix-code/fla2anim v0.1.2, pure Python + Pillow) and `anicraft` (storytold/anicraft, Rust, early alpha) are in group ArtCraft. fla2anim's recipe follows its pyproject; anicraft's repo was not inspected, so its `cargo install` line is a guess and it builds from `main`. Neither has been built here.

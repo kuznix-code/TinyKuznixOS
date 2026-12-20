@@ -1,0 +1,11 @@
+PKG_VERSION=main
+PKG_GIT=https://github.com/storytold/anicraft
+PKG_DEPS="rust-bootstrap"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=ArtCraft
+PKG_EXPERIMENTAL=1
+PKG_DESC="AniCraft: open-source 2D animation editor in pure Rust (storytold/anicraft, early alpha); reads the .anicraft files fla2anim writes. Build command is a guess: repo not inspected"
+pkg_build() {
+  cargo install --path . --locked --root "$DEST$PFX"
+}

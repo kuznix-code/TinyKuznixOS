@@ -1,0 +1,12 @@
+PKG_VERSION=0.1.2
+PKG_GIT=https://github.com/kuznix-code/fla2anim
+PKG_REF=v$PKG_VERSION
+PKG_DEPS="python3 python-pillow"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=ArtCraft
+PKG_EXPERIMENTAL=1
+PKG_DESC="fla2anim: convert Flash (XFL/FLA) projects to Pencil2D, Synfig, AniCraft, SWF and image sequences (pure Python, by kuznix-code)"
+pkg_build() {
+  python3 -m pip install --no-deps --no-build-isolation --prefix="$PFX" ${DEST:+--root="$DEST"} .
+}

@@ -1,0 +1,11 @@
+PKG_VERSION=11.0.0
+PKG_URL=https://github.com/python-pillow/Pillow/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_DEPS="python3 zlib libjpeg-turbo libpng freetype"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="Pillow imaging library for Python (fla2anim dependency)"
+pkg_build() {
+  python3 -m pip install --no-deps --no-build-isolation --prefix="$PFX" ${DEST:+--root="$DEST"} .
+}
