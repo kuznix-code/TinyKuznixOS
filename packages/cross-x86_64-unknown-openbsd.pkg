@@ -1,0 +1,10 @@
+PKG_VERSION=14.2.0
+PKG_URL=https://ftp.gnu.org/gnu/gcc/gcc-$PKG_VERSION/gcc-$PKG_VERSION.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Cross toolchains
+PKG_EXPERIMENTAL=1
+PKG_DESC="x86_64-unknown-openbsd-gcc: binutils + stage-1 gcc for OpenBSD (no libc; some triples are rejected by gcc 14 and fail at configure)"
+pkg_build() {
+  cross_build x86_64-unknown-openbsd os
+}

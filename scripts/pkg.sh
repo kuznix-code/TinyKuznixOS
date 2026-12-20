@@ -12,6 +12,7 @@
 # <NAME>_URL / <NAME>_VERSION in the environment override a recipe (NAME upper case, - -> _).
 PKGDIRS="$ROOT/packages $ROOT/packages/custom"
 
+[ -f "${ROOT:-.}/scripts/cross.sh" ] && . "${ROOT:-.}/scripts/cross.sh"
 pkg_file() { # NAME -> path of its recipe
   for d in $PKGDIRS; do [ -f "$d/$1.pkg" ] && { echo "$d/$1.pkg"; return 0; }; done
   for f in ${PKG_CUSTOM_FILES:-}; do [ "$(basename "$f" .pkg)" = "$1" ] && { echo "$f"; return 0; }; done

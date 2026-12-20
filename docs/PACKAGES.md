@@ -55,3 +55,10 @@ Caveats, stated plainly:
 - The recipes build everything static (`--disable-shared`, `BUILD_SHARED_LIBS=OFF`). Qt/KDE, GTK desktops, Firefox and LibreOffice expect shared libraries and plugins, so many will need per-package fixes.
 - None of the desktops can run yet: the kernel has no dynamic loader, DRM/KMS or Wayland, and X.org would only have a framebuffer and evdev. GIMP 2.10 formally needs GTK 2, which is not packaged.
 - `llvm`, `firefox`, `libreoffice`, `nss` and friends use a custom `pkg_build`; they are plausible first drafts, not tested recipes.
+
+## Cross toolchains (132 recipes)
+Group **Cross toolchains**: `cross-<triple>` builds binutils plus a stage-1 GCC 14.2 (`scripts/cross.sh`) into `/usr` with the program prefix `<triple>-`.
+- `<arch>-linux-gnu` (28 architectures), `<arch>-linux-musl` (21), `<arch>-elf` bare metal (45, incl. avr, msp430, riscv, arm, m68k, rx, v850 ...)
+- FreeBSD (9), NetBSD (12), OpenBSD (9) triples, and `x86_64-w64-mingw32` / `i686-w64-mingw32`.
+- Scope: compilers for freestanding code and the first stage of a full toolchain. No C library is built (build glibc/musl/BSD libc with the result), and Darwin is absent because upstream GCC does not target it.
+- Untested: not one of them was built. The architecture lists come from what GCC's `config.gcc` supports as far as I know; some triples may be rejected by GCC 14 (e.g. ia64, bfin, epiphany, nds32le were deprecated or removed in parts of the 14/15 series) and will fail at `configure`. The BSD/NetBSD/OpenBSD entries do not pretend to be sysroot-complete.
