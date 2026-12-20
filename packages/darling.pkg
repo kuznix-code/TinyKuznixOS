@@ -1,7 +1,7 @@
 PKG_VERSION=0.1.20260608
 PKG_GIT=https://github.com/darlinghq/darling
 PKG_REF=v$PKG_VERSION
-PKG_DEPS="clang python3 llvm"
+PKG_DEPS="python3 llvm"
 PKG_KIND=app
 PKG_TYPE=custom
 PKG_GROUP=Compatibility
