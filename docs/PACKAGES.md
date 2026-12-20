@@ -68,3 +68,7 @@ Groups **Waydroid** (waydroid, lxc, nftables, libgbinder, python-gbinder ...) an
 - **Waydroid will not run**: it needs LXC, binder/ashmem, namespaces, cgroups, a Wayland compositor and an Android system image (not packaged). The recipes only install the userland. The same goes for Podman and Wine here.
 - "Top apps" is my reading of the request: a list of popular open-source applications. Tell me which ones you actually want and I will trim or add.
 - All recipes are experimental and unbuilt; URLs and versions are unchecked.
+
+## AI tools, ArtCraft and Darling
+Group **AI tools**: `opencode` (anomalyco/opencode, v2.2.7 was the newest release I could see, from a Nov 2026 page; override with `OPENCODE_VERSION`), `opencode-extra`, `claude-desktop-extra` (patrickjaja/claude-desktop-extra). Group **ArtCraft**: photocraft, vectorcraft, filmcraft, lightcraft, printcraft, effectcraft, designcraft. Group **Compatibility**: `darling` (v0.1.20260608).
+Uncertain bits: the ArtCraft repo/build, which project "opencode-extra" means (I picked crueber/opencode-extras), and the claude-desktop-extra layout are guesses, and the install steps are stubs. None of these can run on this kernel (Electron/GUI/dynamic linking; Darling needs a Mach kernel module).

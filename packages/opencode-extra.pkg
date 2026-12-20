@@ -1,0 +1,11 @@
+PKG_VERSION=main
+PKG_GIT=https://github.com/crueber/opencode-extras
+PKG_DEPS="opencode"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=AI tools
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenCode extras (agents/commands/skills for OpenCode, crueber/opencode-extras). I could not confirm this is the package you meant by opencode-extra"
+pkg_build() {
+  mkdir -p "$DEST/etc/opencode" && cp -a . "$DEST/etc/opencode/extras"
+}

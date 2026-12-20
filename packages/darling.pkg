@@ -1,0 +1,12 @@
+PKG_VERSION=0.1.20260608
+PKG_GIT=https://github.com/darlinghq/darling
+PKG_REF=v$PKG_VERSION
+PKG_DEPS="clang python3 llvm"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=Compatibility
+PKG_EXPERIMENTAL=1
+PKG_DESC="Darling: run macOS binaries on Linux (v0.1.20260608 is the latest release I could see). Needs the darling-mach kernel module, namespaces and a huge submodule tree; will not run on TinyKuznixOS (see docs/ABI.md for its own static Mach-O support)"
+pkg_build() {
+  git submodule update --init --recursive && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PFX" -DCMAKE_C_COMPILER=clang && ninja -C build && DESTDIR=$DEST ninja -C build install
+}

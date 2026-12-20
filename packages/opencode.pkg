@@ -1,0 +1,12 @@
+PKG_VERSION=2.2.7
+PKG_GIT=https://github.com/anomalyco/opencode
+PKG_REF=v$PKG_VERSION
+PKG_DEPS="nodejs"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=AI tools
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenCode terminal AI coding agent (repo anomalyco/opencode, formerly sst/opencode). 2.2.7 was the newest release I could see (Nov 2026): override with OPENCODE_VERSION=..."
+pkg_build() {
+  bun install && bun run --cwd packages/opencode build && install -Dm755 packages/opencode/dist/opencode-linux-x64/bin/opencode "$DEST$PFX/bin/opencode"  # needs bun; the published binary is glibc-linked and will not run on this kernel
+}

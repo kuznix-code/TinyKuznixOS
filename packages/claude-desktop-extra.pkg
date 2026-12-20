@@ -1,0 +1,10 @@
+PKG_VERSION=main
+PKG_GIT=https://github.com/patrickjaja/claude-desktop-extra
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=AI tools
+PKG_EXPERIMENTAL=1
+PKG_DESC="Unofficial Linux packages of Claude Desktop (patrickjaja/claude-desktop-extra). Electron app: cannot run on this kernel (no dynamic loader, GUI stack)"
+pkg_build() {
+  echo "claude-desktop-extra: repackages the Electron app; layout not verified, install step is a stub" >&2; mkdir -p "$DEST/usr/share/claude-desktop-extra" && cp -a . "$DEST/usr/share/claude-desktop-extra"
+}

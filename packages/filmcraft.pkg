@@ -1,0 +1,11 @@
+PKG_VERSION=main
+PKG_GIT=https://github.com/storytold/artcraft
+PKG_DEPS="rust-bootstrap nodejs"
+PKG_KIND=app
+PKG_TYPE=custom
+PKG_GROUP=ArtCraft
+PKG_EXPERIMENTAL=1
+PKG_DESC="ArtCraft filmcraft: Video editor. Repo URL and build system NOT verified (the article I found gave no repo link; storytold/artcraft is my guess)"
+pkg_build() {
+  cargo build --release -p filmcraft && install -Dm755 target/release/filmcraft "$DEST$PFX/bin/filmcraft"  # unverified guess
+}
