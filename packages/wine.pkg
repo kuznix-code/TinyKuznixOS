@@ -1,0 +1,8 @@
+PKG_VERSION=9.22
+PKG_URL=https://dl.winehq.org/wine/source/9.x/wine-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libx11 freetype"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Wine (Windows compatibility layer; needs a dynamic loader, so it will not run here)"
+PKG_OPTS="--disable-tests --enable-win64 --without-x --without-alsa --without-oss --without-pulse --without-cups --without-sane --without-gstreamer"

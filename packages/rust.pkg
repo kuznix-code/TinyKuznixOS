@@ -1,0 +1,11 @@
+PKG_VERSION=1.83.0
+PKG_URL=https://static.rust-lang.org/dist/rustc-$PKG_VERSION-src.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="llvm python3"
+PKG_GROUP=Languages
+PKG_EXPERIMENTAL=1
+PKG_DESC="Rust compiler from source (needs a bootstrap rustc)"
+pkg_build() {
+  ./configure --prefix="$PFX" --disable-docs --set build.extended=false && python3 x.py install
+}

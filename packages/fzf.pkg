@@ -1,0 +1,10 @@
+PKG_VERSION=0.57.0
+PKG_URL=https://github.com/junegunn/fzf/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="fzf fuzzy finder"
+pkg_build() {
+  go build -o "$DEST$PFX/bin/fzf" .
+}

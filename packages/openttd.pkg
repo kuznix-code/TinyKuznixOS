@@ -1,0 +1,9 @@
+PKG_VERSION=14.1
+PKG_URL=https://github.com/OpenTTD/OpenTTD/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="sdl2 zlib xz libpng freetype"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenTTD"
+PKG_OPTS="-DOPTION_DEDICATED=ON"

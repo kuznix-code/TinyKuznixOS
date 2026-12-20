@@ -1,0 +1,8 @@
+PKG_VERSION=6.1
+PKG_URL=https://freedesktop.org/software/pulseaudio/pavucontrol/pavucontrol-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="gtk3 libpulse"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="PulseAudio volume control"

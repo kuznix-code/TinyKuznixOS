@@ -1,0 +1,9 @@
+PKG_VERSION=46.3.1
+PKG_URL=https://download.gnome.org/sources/evince/46/evince-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="gtk3 poppler libxml2"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Document viewer"
+PKG_OPTS="-Dintrospection=false -Dgtk_doc=false -Dnautilus=false -Dthumbnailer=false -Dpreviewer=false -Dsystemduserunitdir=no"

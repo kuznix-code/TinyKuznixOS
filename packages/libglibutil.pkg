@@ -1,0 +1,11 @@
+PKG_VERSION=1.0.79
+PKG_URL=https://github.com/sailfishos/libglibutil/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=Waydroid
+PKG_EXPERIMENTAL=1
+PKG_DESC="GLib utilities (libgbinder)"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" KEEP_SYMBOLS=1 release && make install-dev DESTDIR="$DEST" PREFIX="$PFX"
+}

@@ -1,0 +1,8 @@
+PKG_VERSION=7.349.0
+PKG_URL=https://code.videolan.org/videolan/libplacebo/-/archive/v$PKG_VERSION/libplacebo-v$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="GPU video rendering helpers"
+PKG_OPTS="-Dtests=false -Ddemos=false -Dvulkan=disabled -Dopengl=disabled"

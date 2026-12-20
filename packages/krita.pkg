@@ -1,0 +1,9 @@
+PKG_VERSION=5.2.9
+PKG_URL=https://download.kde.org/stable/krita/5.2.9/krita-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="extra-cmake-modules kconfig kcoreaddons ki18n kwidgetsaddons qtbase qtsvg libjpeg-turbo libpng libtiff exiv2 boost-headers"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Krita painting program"
+PKG_OPTS="-DBUILD_TESTING=OFF"

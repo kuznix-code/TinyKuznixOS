@@ -1,0 +1,8 @@
+PKG_VERSION=6.1.0
+PKG_URL=https://github.com/msgpack/msgpack-c/archive/refs/tags/c-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="MessagePack"
+PKG_OPTS="-DMSGPACK_BUILD_TESTS=OFF -DMSGPACK_BUILD_EXAMPLES=OFF"

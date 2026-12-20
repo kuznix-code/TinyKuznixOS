@@ -1,0 +1,7 @@
+PKG_VERSION=1.51
+PKG_URL=https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="GnuPG error codes"
+PKG_OPTS="--disable-shared --disable-nls --disable-doc"

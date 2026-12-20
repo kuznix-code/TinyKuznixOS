@@ -1,0 +1,11 @@
+PKG_VERSION=1.4.3
+PKG_URL=https://github.com/waydroid/waydroid/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="lxc python3 python-gbinder dnsmasq nftables wayland dbus"
+PKG_GROUP=Waydroid
+PKG_EXPERIMENTAL=1
+PKG_DESC="Waydroid: Android in a container on Wayland. Needs LXC, binder, ashmem, namespaces, cgroups, a Wayland compositor and an Android image; this kernel has none of them, so it installs but cannot start"
+pkg_build() {
+  make install DESTDIR="$DEST" USE_SYSTEMD=0 USE_DBUS_ACTIVATION=0 PREFIX="$PFX"
+}

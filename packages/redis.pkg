@@ -1,0 +1,10 @@
+PKG_VERSION=7.4.1
+PKG_URL=https://github.com/redis/redis/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Redis"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" MALLOC=libc && make install PREFIX="$PFX" DESTDIR="$DEST"
+}

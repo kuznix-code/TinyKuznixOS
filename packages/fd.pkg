@@ -1,0 +1,10 @@
+PKG_VERSION=10.2.0
+PKG_URL=https://github.com/sharkdp/fd/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="fd find"
+pkg_build() {
+  cargo build --release && install -Dm755 target/release/fd "$DEST$PFX/bin/fd"
+}

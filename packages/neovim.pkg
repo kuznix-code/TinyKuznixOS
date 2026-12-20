@@ -1,0 +1,9 @@
+PKG_VERSION=0.10.3
+PKG_URL=https://github.com/neovim/neovim/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="luajit libuv libvterm unibilium tree-sitter msgpack-c libtermkey"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Neovim"
+PKG_OPTS="-DUSE_BUNDLED=ON"

@@ -1,0 +1,8 @@
+PKG_VERSION=1.1.1
+PKG_URL=https://netfilter.org/projects/nftables/files/nftables-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libmnl libnftnl readline gmp"
+PKG_GROUP=Waydroid
+PKG_EXPERIMENTAL=1
+PKG_DESC="nftables (Waydroid networking)"
+PKG_OPTS="--disable-shared --without-cli --disable-man-doc"

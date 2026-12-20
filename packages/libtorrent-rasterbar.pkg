@@ -1,0 +1,9 @@
+PKG_VERSION=2.0.10
+PKG_URL=https://github.com/arvidn/libtorrent/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="boost-headers openssl"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="BitTorrent library"
+PKG_OPTS="-Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF"

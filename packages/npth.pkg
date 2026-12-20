@@ -1,0 +1,7 @@
+PKG_VERSION=1.7
+PKG_URL=https://gnupg.org/ftp/gcrypt/npth/npth-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Portable threads"
+PKG_OPTS="--disable-shared"

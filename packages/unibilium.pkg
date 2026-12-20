@@ -1,0 +1,11 @@
+PKG_VERSION=2.1.2
+PKG_URL=https://github.com/neovim/unibilium/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_DEPS="libtool"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminfo parser"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" PREFIX="$PFX" && make install PREFIX="$PFX" DESTDIR="$DEST"
+}

@@ -1,0 +1,9 @@
+PKG_VERSION=47.0
+PKG_URL=https://download.gnome.org/sources/eog/47/eog-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="gtk3 libpeas libexif"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Eye of GNOME image viewer"
+PKG_OPTS="-Dintrospection=false -Dgtk_doc=false"

@@ -1,0 +1,8 @@
+PKG_VERSION=17.2
+PKG_URL=https://ftp.postgresql.org/pub/source/v$PKG_VERSION/postgresql-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_DEPS="readline zlib openssl"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="PostgreSQL"
+PKG_OPTS="--without-icu --with-openssl --without-readline"

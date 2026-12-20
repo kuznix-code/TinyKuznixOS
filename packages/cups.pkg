@@ -1,0 +1,8 @@
+PKG_VERSION=2.4.11
+PKG_URL=https://github.com/OpenPrinting/cups/releases/download/v$PKG_VERSION/cups-$PKG_VERSION-source.tar.gz
+PKG_KIND=app
+PKG_DEPS="zlib"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Printing system"
+PKG_OPTS="--disable-shared --without-systemd --disable-dbus --disable-avahi --disable-pam --with-components=core"

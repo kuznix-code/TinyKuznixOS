@@ -1,0 +1,9 @@
+PKG_VERSION=0.39.0
+PKG_URL=https://github.com/mpv-player/mpv/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="ffmpeg libass libplacebo"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Media player"
+PKG_OPTS="-Dlibmpv=false -Dlua=disabled -Dcplayer=true -Dtests=false"

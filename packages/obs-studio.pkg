@@ -1,0 +1,9 @@
+PKG_VERSION=31.0.0
+PKG_URL=https://github.com/obsproject/obs-studio/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="ffmpeg libx11 qtbase x264 curl"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="OBS Studio"
+PKG_OPTS="-DENABLE_BROWSER=OFF -DENABLE_WEBSOCKET=OFF -DENABLE_NEW_MPEGTS_OUTPUT=OFF -DENABLE_SCRIPTING=OFF"

@@ -1,0 +1,8 @@
+PKG_VERSION=30.1
+PKG_URL=https://ftp.gnu.org/gnu/emacs/emacs-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="ncurses"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU Emacs (terminal build)"
+PKG_OPTS="--without-x --without-gnutls --with-ns=no --without-sound --without-dbus --with-native-compilation=no --with-pgtk=no"

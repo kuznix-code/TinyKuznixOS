@@ -1,0 +1,8 @@
+PKG_VERSION=1.9.0
+PKG_URL=https://github.com/HandBrake/HandBrake/releases/download/$PKG_VERSION/HandBrake-$PKG_VERSION-source.tar.bz2
+PKG_KIND=app
+PKG_DEPS="ffmpeg x264 x265 lame libvpx libass"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Video transcoder (CLI)"
+PKG_OPTS="--disable-gtk --disable-nvenc --disable-qsv"

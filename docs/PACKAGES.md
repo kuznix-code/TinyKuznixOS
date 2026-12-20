@@ -62,3 +62,9 @@ Group **Cross toolchains**: `cross-<triple>` builds binutils plus a stage-1 GCC 
 - FreeBSD (9), NetBSD (12), OpenBSD (9) triples, and `x86_64-w64-mingw32` / `i686-w64-mingw32`.
 - Scope: compilers for freestanding code and the first stage of a full toolchain. No C library is built (build glibc/musl/BSD libc with the result), and Darwin is absent because upstream GCC does not target it.
 - Untested: not one of them was built. The architecture lists come from what GCC's `config.gcc` supports as far as I know; some triples may be rejected by GCC 14 (e.g. ia64, bfin, epiphany, nds32le were deprecated or removed in parts of the 14/15 series) and will fail at `configure`. The BSD/NetBSD/OpenBSD entries do not pretend to be sysroot-complete.
+
+## Waydroid and popular applications
+Groups **Waydroid** (waydroid, lxc, nftables, libgbinder, python-gbinder ...) and **Top apps** (mpv, OBS, Inkscape, Krita, Blender, darktable, HandBrake, qBittorrent, Transmission, KeePassXC, GnuPG, Neovim, Emacs, QEMU, Wine, Godot, OpenTTD, SuperTuxKart, Evince, GParted, CUPS, PostgreSQL, MariaDB, Redis, PHP, Podman, Go/Rust/OpenJDK, ripgrep, fd, bat, fzf ...).
+- **Waydroid will not run**: it needs LXC, binder/ashmem, namespaces, cgroups, a Wayland compositor and an Android system image (not packaged). The recipes only install the userland. The same goes for Podman and Wine here.
+- "Top apps" is my reading of the request: a list of popular open-source applications. Tell me which ones you actually want and I will trim or add.
+- All recipes are experimental and unbuilt; URLs and versions are unchecked.

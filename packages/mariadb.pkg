@@ -1,0 +1,9 @@
+PKG_VERSION=11.4.4
+PKG_URL=https://archive.mariadb.org/mariadb-$PKG_VERSION/source/mariadb-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="openssl zlib ncurses pcre2"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="MariaDB"
+PKG_OPTS="-DWITHOUT_SERVER=OFF -DPLUGIN_TOKUDB=NO -DWITH_UNIT_TESTS=OFF"

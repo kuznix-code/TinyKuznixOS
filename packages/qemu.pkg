@@ -1,0 +1,8 @@
+PKG_VERSION=9.2.0
+PKG_URL=https://download.qemu.org/qemu-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="glib pixman zlib libslirp"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="QEMU system emulator (user-mode and TCG)"
+PKG_OPTS="--static --disable-docs --disable-gtk --disable-sdl --disable-vnc --target-list=x86_64-softmmu,aarch64-softmmu,x86_64-linux-user"

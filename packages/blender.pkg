@@ -1,0 +1,9 @@
+PKG_VERSION=4.3.2
+PKG_URL=https://download.blender.org/source/blender-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="python3 libjpeg-turbo libpng libtiff freetype zlib libx11 mesa boost-headers ffmpeg"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Blender 3D suite"
+PKG_OPTS="-DWITH_INSTALL_PORTABLE=ON -DWITH_BUILDINFO=OFF -DWITH_CYCLES=OFF -DWITH_OPENCOLORIO=OFF"

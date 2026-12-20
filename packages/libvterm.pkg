@@ -1,0 +1,10 @@
+PKG_VERSION=0.3.3
+PKG_URL=https://launchpad.net/libvterm/trunk/v0.3/+download/libvterm-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal emulator library"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" && make install PREFIX="$PFX" DESTDIR="$DEST"
+}

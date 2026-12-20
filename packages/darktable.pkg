@@ -1,0 +1,9 @@
+PKG_VERSION=5.0.0
+PKG_URL=https://github.com/darktable-org/darktable/releases/download/release-$PKG_VERSION/darktable-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="gtk3 exiv2 libjpeg-turbo libtiff sqlite libxml2"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Raw photo workflow"
+PKG_OPTS="-DBUILD_TESTING=OFF -DUSE_OPENCL=OFF"

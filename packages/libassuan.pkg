@@ -1,0 +1,8 @@
+PKG_VERSION=3.0.1
+PKG_URL=https://gnupg.org/ftp/gcrypt/libassuan/libassuan-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_DEPS="libgpg-error"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="IPC library for GnuPG"
+PKG_OPTS="--disable-shared"

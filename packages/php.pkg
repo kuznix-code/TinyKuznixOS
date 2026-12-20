@@ -1,0 +1,8 @@
+PKG_VERSION=8.4.1
+PKG_URL=https://www.php.net/distributions/php-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxml2 sqlite openssl zlib"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="PHP CLI"
+PKG_OPTS="--disable-all --enable-cli --without-pear --with-openssl --with-zlib --enable-static --disable-cgi"

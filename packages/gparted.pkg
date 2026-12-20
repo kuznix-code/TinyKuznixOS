@@ -1,0 +1,8 @@
+PKG_VERSION=1.6.0
+PKG_URL=https://downloads.sourceforge.net/gparted/gparted-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="gtk3 e2fsprogs dosfstools"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Partition editor"
+PKG_OPTS="--disable-doc --disable-nls"

@@ -1,0 +1,9 @@
+PKG_VERSION=2.7.9
+PKG_URL=https://github.com/keepassxreboot/keepassxc/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="qtbase qtsvg qttools libgcrypt argon2 libqrencode"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Password manager"
+PKG_OPTS="-DWITH_XC_ALL=OFF -DWITH_TESTS=OFF"

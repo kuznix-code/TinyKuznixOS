@@ -1,0 +1,10 @@
+PKG_VERSION=1.23.4
+PKG_URL=https://go.dev/dl/go$PKG_VERSION.src.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Languages
+PKG_EXPERIMENTAL=1
+PKG_DESC="Go toolchain (bootstrap from source needs an existing Go)"
+pkg_build() {
+  cd src && GOROOT_BOOTSTRAP=${GOROOT_BOOTSTRAP:-/usr/lib/go} ./make.bash && mkdir -p "$DEST$PFX/lib" && cp -a .. "$DEST$PFX/lib/go"
+}

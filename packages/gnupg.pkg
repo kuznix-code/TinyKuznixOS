@@ -1,0 +1,8 @@
+PKG_VERSION=2.4.7
+PKG_URL=https://gnupg.org/ftp/gcrypt/gnupg/gnupg-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_DEPS="libgcrypt libgpg-error libassuan libksba npth zlib"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="GnuPG"
+PKG_OPTS="--disable-nls --disable-doc --disable-ldap --disable-gpg-idea --disable-sqlite"

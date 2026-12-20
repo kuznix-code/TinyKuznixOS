@@ -1,0 +1,11 @@
+PKG_VERSION=4.3
+PKG_URL=https://github.com/godotengine/godot/archive/refs/tags/$PKG_VERSION-stable.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="libx11 mesa"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Godot engine (scons build)"
+pkg_build() {
+  scons platform=linuxbsd -j"$JOBS" target=editor use_llvm=no && install -Dm755 bin/godot.* "$DEST$PFX/bin/godot"
+}

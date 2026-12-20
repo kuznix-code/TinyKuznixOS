@@ -1,0 +1,10 @@
+PKG_VERSION=14.1.1
+PKG_URL=https://github.com/BurntSushi/ripgrep/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="ripgrep"
+pkg_build() {
+  cargo build --release && install -Dm755 target/release/rg "$DEST$PFX/bin/rg"
+}

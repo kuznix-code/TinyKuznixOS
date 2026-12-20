@@ -1,0 +1,10 @@
+PKG_VERSION=0.24.4
+PKG_URL=https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Incremental parser"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" PREFIX="$PFX" && make install PREFIX="$PFX" DESTDIR="$DEST"
+}

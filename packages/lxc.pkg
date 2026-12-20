@@ -1,0 +1,9 @@
+PKG_VERSION=6.0.3
+PKG_URL=https://linuxcontainers.org/downloads/lxc/lxc-$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="libcap libseccomp"
+PKG_GROUP=Waydroid
+PKG_EXPERIMENTAL=1
+PKG_DESC="Linux containers (Waydroid dependency; needs namespaces/cgroups, which the kernel lacks)"
+PKG_OPTS="-Dtests=false -Dexamples=false -Dpam-cgroup=false -Dselinux=false -Dman=false -Dcommands=true"

@@ -1,0 +1,11 @@
+PKG_VERSION=0.22
+PKG_URL=https://www.leonerd.org.uk/code/libtermkey/libtermkey-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_DEPS="unibilium"
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal key input"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" && make install PREFIX="$PFX" DESTDIR="$DEST"
+}

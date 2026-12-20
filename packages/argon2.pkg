@@ -1,0 +1,10 @@
+PKG_VERSION=20190702
+PKG_URL=https://github.com/P-H-C/phc-winner-argon2/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Top apps
+PKG_EXPERIMENTAL=1
+PKG_DESC="Argon2 hashing"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" LIBRARY_REL=lib && make install PREFIX="$PFX" DESTDIR="$DEST" LIBRARY_REL=lib
+}
