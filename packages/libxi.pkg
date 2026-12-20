@@ -1,0 +1,8 @@
+PKG_VERSION=1.8.2
+PKG_URL=https://www.x.org/releases/individual/lib/libXi-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libx11"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 library libXi"
+PKG_OPTS="--disable-shared --disable-specs"

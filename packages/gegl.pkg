@@ -1,0 +1,9 @@
+PKG_VERSION=0.4.52
+PKG_URL=https://download.gimp.org/pub/gegl/0.4/gegl-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="babl glib json-glib libpng libjpeg-turbo cairo pango"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Graph image library for GIMP"
+PKG_OPTS="-Ddocs=false -Dintrospection=false -Dworkshop=false -Dgtk-doc=false"

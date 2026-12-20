@@ -1,0 +1,9 @@
+PKG_VERSION=0.14.3
+PKG_URL=https://download.gnome.org/sources/gexiv2/0.14/gexiv2-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib exiv2"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Exiv2 wrapper"
+PKG_OPTS="-Dintrospection=false -Dvapi=false -Dtests=false -Dpython3=false"

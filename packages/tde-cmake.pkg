@@ -1,0 +1,8 @@
+PKG_VERSION=14.1.3
+PKG_URL=https://mirror.ppa.trinitydesktop.org/trinity/releases/R14.1.3/main/core/tde-cmake-trinity-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_GROUP=Trinity
+PKG_EXPERIMENTAL=1
+PKG_DESC="Trinity CMake modules"
+PKG_OPTS="-DBUILD_ALL=ON -DWITH_ALL_OPTIONS=OFF -DBUILD_TESTING=OFF"

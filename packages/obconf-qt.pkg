@@ -1,0 +1,9 @@
+PKG_VERSION=0.16.5
+PKG_URL=https://github.com/lxqt/obconf-qt/releases/download/$PKG_VERSION/obconf-qt-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="openbox liblxqt"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt component obconf-qt"
+PKG_OPTS="-DBUILD_TESTING=OFF"

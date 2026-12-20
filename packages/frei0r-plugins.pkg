@@ -1,0 +1,8 @@
+PKG_VERSION=2.3.3
+PKG_URL=https://github.com/dyne/frei0r/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Video effect plugins"
+PKG_OPTS="-DWITHOUT_OPENCV=ON -DWITHOUT_GAVL=ON"

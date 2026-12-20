@@ -1,0 +1,9 @@
+PKG_VERSION=1.1.0
+PKG_URL=https://github.com/lxqt/libsysstat/releases/download/$PKG_VERSION/libsysstat-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="qtbase lxqt-build-tools"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="System statistics library"
+PKG_OPTS="-DBUILD_TESTING=OFF"

@@ -1,0 +1,9 @@
+PKG_VERSION=0.9.0
+PKG_URL=https://github.com/wmww/gtk-layer-shell/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk3 wayland"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="Layer shell for GTK"
+PKG_OPTS="-Dtests=false -Ddocs=false -Dintrospection=false -Dvapi=false"

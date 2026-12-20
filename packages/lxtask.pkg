@@ -1,0 +1,8 @@
+PKG_VERSION=0.1.10
+PKG_URL=https://downloads.sourceforge.net/lxde/lxtask-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Task manager"
+PKG_OPTS="--enable-gtk3"

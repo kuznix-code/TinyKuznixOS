@@ -1,0 +1,8 @@
+PKG_VERSION=0.9.6
+PKG_URL=https://archive.xfce.org/src/apps/xfce4-notifyd/0.9/xfce4-notifyd-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxfce4ui libnotify"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Notification daemon"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

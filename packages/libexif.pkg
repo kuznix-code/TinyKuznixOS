@@ -1,0 +1,7 @@
+PKG_VERSION=0.6.24
+PKG_URL=https://github.com/libexif/libexif/releases/download/v$PKG_VERSION/libexif-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="EXIF library"
+PKG_OPTS="--disable-shared"

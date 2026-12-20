@@ -1,0 +1,6 @@
+PKG_VERSION=0.1.5
+PKG_URL=https://downloads.sourceforge.net/lxde/lxmenu-data-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXDE menu data"

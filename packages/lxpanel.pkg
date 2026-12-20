@@ -1,0 +1,8 @@
+PKG_VERSION=0.11.1
+PKG_URL=https://downloads.sourceforge.net/lxde/lxpanel-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libfm menu-cache libwnck3 gtk3 libxml2 alsa-lib"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXDE panel"
+PKG_OPTS="--enable-gtk3"

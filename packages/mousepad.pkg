@@ -1,0 +1,8 @@
+PKG_VERSION=0.6.3
+PKG_URL=https://archive.xfce.org/src/apps/mousepad/0.6/mousepad-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Text editor"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

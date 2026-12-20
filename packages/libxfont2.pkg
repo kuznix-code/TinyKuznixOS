@@ -1,0 +1,8 @@
+PKG_VERSION=2.0.7
+PKG_URL=https://www.x.org/releases/individual/lib/libXfont2-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="freetype"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X font library"
+PKG_OPTS="--disable-shared"

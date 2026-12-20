@@ -1,0 +1,9 @@
+PKG_VERSION=1.1.0
+PKG_URL=https://github.com/lxqt/lxqt-archiver/releases/download/$PKG_VERSION/lxqt-archiver-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="libfm-qt json-glib"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt component lxqt-archiver"
+PKG_OPTS="-DBUILD_TESTING=OFF"

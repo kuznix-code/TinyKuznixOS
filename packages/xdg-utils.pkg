@@ -1,0 +1,6 @@
+PKG_VERSION=1.2.1
+PKG_URL=https://portland.freedesktop.org/download/xdg-utils-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="xdg-open and friends"

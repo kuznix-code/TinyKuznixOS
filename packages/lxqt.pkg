@@ -1,0 +1,10 @@
+PKG_VERSION=2.1.0
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="lxqt-session lxqt-panel pcmanfm-qt lxqt-config lxqt-globalkeys lxqt-runner lxqt-powermanagement lxqt-policykit lxqt-notificationd lxqt-admin lxqt-about lxqt-archiver lxqt-sudo lxqt-themes lxqt-qtplugin qterminal lximage-qt screengrab qps obconf-qt openbox xorg-server"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="Meta package: the whole LXQt desktop"
+pkg_build() {
+  echo "meta package lxqt: builds only its dependencies"
+}

@@ -1,0 +1,7 @@
+PKG_VERSION=47.0
+PKG_URL=https://download.gnome.org/sources/adwaita-icon-theme/47/adwaita-icon-theme-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="Adwaita icons"

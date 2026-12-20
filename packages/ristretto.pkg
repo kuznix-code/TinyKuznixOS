@@ -1,0 +1,8 @@
+PKG_VERSION=0.13.3
+PKG_URL=https://archive.xfce.org/src/apps/ristretto/0.13/ristretto-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3 libxfce4ui"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Image viewer"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

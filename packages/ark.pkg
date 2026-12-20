@@ -1,0 +1,9 @@
+PKG_VERSION=24.12.0
+PKG_URL=https://download.kde.org/stable/release-service/24.12.0/src/ark-24.12.0.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="karchive kio kparts libarchive"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="KDE Gear: ark"
+PKG_OPTS="-DBUILD_TESTING=OFF"

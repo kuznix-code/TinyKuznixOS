@@ -1,0 +1,7 @@
+PKG_VERSION=20241201
+PKG_URL=https://code.videolan.org/videolan/x264/-/archive/master/x264-master.tar.bz2
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="H.264 encoder"
+PKG_OPTS="--enable-static --disable-cli --disable-asm"

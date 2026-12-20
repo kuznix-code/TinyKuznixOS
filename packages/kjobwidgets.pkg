@@ -1,0 +1,9 @@
+PKG_VERSION=6.9.0
+PKG_URL=https://download.kde.org/stable/frameworks/6.9/kjobwidgets-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="kcoreaddons kwidgetsaddons"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="KDE Frameworks 6: kjobwidgets"
+PKG_OPTS="-DBUILD_TESTING=OFF -DBUILD_QCH=OFF"

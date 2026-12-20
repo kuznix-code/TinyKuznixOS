@@ -1,0 +1,10 @@
+PKG_VERSION=4.36
+PKG_URL=https://archive.mozilla.org/pub/nspr/releases/v$PKG_VERSION/src/nspr-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Netscape portable runtime"
+pkg_build() {
+  cd nspr && ./configure --prefix="$PFX" --disable-debug --enable-64bit && make -j"$JOBS" && make install ${DEST:+DESTDIR=$DEST}
+}

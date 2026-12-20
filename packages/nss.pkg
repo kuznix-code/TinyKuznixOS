@@ -1,0 +1,11 @@
+PKG_VERSION=3.107
+PKG_URL=https://archive.mozilla.org/pub/security/nss/releases/NSS_3_107_RTM/src/nss-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_DEPS="nspr sqlite"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Network security services"
+pkg_build() {
+  cd nss && make -j"$JOBS" CC="$CC" USE_64=1 NSS_DISABLE_GTESTS=1 nss_build_all && install -d "$DEST$PFX/lib" && cp -L ../dist/*/lib/*.a "$DEST$PFX/lib/"
+}

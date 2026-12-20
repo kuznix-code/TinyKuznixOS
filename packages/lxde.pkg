@@ -1,0 +1,10 @@
+PKG_VERSION=0.99.2
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="lxde-common lxsession lxpanel pcmanfm lxappearance lxterminal lxtask lxrandr lxinput lxde-icon-theme openbox obconf gpicview leafpad xarchiver xorg-server"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Meta package: the whole LXDE desktop"
+pkg_build() {
+  echo "meta package lxde: builds only its dependencies"
+}

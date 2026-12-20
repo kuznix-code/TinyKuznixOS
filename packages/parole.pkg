@@ -1,0 +1,8 @@
+PKG_VERSION=4.18.1
+PKG_URL=https://archive.xfce.org/src/apps/parole/4.18/parole-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Media player"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

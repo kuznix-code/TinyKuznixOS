@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/tumbler/4.20/tumbler-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="glib gdk-pixbuf freetype libjpeg-turbo libpng"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Thumbnailer service"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

@@ -1,0 +1,9 @@
+PKG_VERSION=2.1.0
+PKG_URL=https://github.com/lxqt/liblxqt/releases/download/$PKG_VERSION/liblxqt-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="libqtxdg kwindowsystem qttools lxqt-build-tools polkit"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt core library"
+PKG_OPTS="-DBUILD_TESTING=OFF"

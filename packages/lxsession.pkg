@@ -1,0 +1,8 @@
+PKG_VERSION=0.5.5
+PKG_URL=https://downloads.sourceforge.net/lxde/lxsession-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3 polkit libunique"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Session manager"
+PKG_OPTS="--enable-gtk3"

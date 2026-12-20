@@ -1,0 +1,7 @@
+PKG_VERSION=1.15.0
+PKG_URL=https://github.com/webmproject/libvpx/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="VP8/VP9 codec"
+PKG_OPTS="--disable-shared --enable-static --disable-examples --disable-unit-tests --disable-docs"

@@ -1,0 +1,8 @@
+PKG_VERSION=3.0.2
+PKG_URL=https://download.gnome.org/sources/libunique/3.0/libunique-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="gtk3"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Single-instance library"
+PKG_OPTS="--disable-shared --disable-dbus-service"

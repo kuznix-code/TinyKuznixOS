@@ -1,0 +1,8 @@
+PKG_VERSION=1.3.2
+PKG_URL=https://downloads.sourceforge.net/pcmanfm/pcmanfm-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libfm"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="PCManFM file manager"
+PKG_OPTS="--with-gtk=3"

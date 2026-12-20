@@ -41,6 +41,8 @@ build_pkg() { # NAME
     L=$WORK/pkg-$1.log; livelog "pkg-$1"
     if [ -n "${PKG_GIT:-}" ]; then
       SRC=$WORK/pkg-$1; rm -rf "$SRC"; git clone -q --depth 1 ${PKG_REF:+--branch "$PKG_REF"} "$PKG_GIT" "$SRC"
+    elif [ -z "${PKG_URL:-}" ]; then   # meta package: nothing to download, pkg_build only has the dependencies to wait for
+      SRC=$WORK/pkg-$1; mkdir -p "$SRC"
     else
       tb=$(fetch "$PKG_URL"); SRC=$(unpack "$tb" "pkg-$1")
     fi

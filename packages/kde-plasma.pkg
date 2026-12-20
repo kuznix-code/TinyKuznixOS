@@ -1,0 +1,10 @@
+PKG_VERSION=6.2.4
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="plasma-workspace plasma-desktop kwin systemsettings powerdevil plasma-nm plasma-pa bluedevil breeze sddm dolphin konsole kate gwenview okular ark spectacle kcalc kde-gtk-config xdg-desktop-portal-kde"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Meta package: Plasma 6 desktop, Dolphin, Konsole, Kate, Gwenview, Okular, Ark, Spectacle"
+pkg_build() {
+  echo "meta package kde-plasma: builds only its dependencies"
+}

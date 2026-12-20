@@ -1,0 +1,6 @@
+PKG_VERSION=0.18
+PKG_URL=https://icon-theme.freedesktop.org/releases/hicolor-icon-theme-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="Fallback icon theme"

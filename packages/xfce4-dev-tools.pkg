@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfce4-dev-tools/4.20/xfce4-dev-tools-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="XFCE build helpers"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

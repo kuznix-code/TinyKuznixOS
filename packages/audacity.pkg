@@ -1,0 +1,9 @@
+PKG_VERSION=3.7.1
+PKG_URL=https://github.com/audacity/audacity/archive/refs/tags/Audacity-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="wxwidgets portaudio libsndfile libsoxr flac libogg libvorbis opus lame ffmpeg alsa-lib"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Audacity audio editor"
+PKG_OPTS="-Daudacity_use_pch=off -Daudacity_has_networking=off"

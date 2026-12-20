@@ -1,0 +1,10 @@
+PKG_VERSION=0.27.0
+PKG_URL=https://github.com/mozilla/cbindgen/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Needed by Firefox (cargo build)"
+pkg_build() {
+  cargo build --release && install -Dm755 target/release/cbindgen "$DEST$PFX/bin/cbindgen"
+}

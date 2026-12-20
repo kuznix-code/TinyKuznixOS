@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfce4-power-manager/4.20/xfce4-power-manager-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxfce4ui libnotify"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Power manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

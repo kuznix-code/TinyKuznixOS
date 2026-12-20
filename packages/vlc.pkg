@@ -1,0 +1,8 @@
+PKG_VERSION=3.0.21
+PKG_URL=https://download.videolan.org/pub/videolan/vlc/$PKG_VERSION/vlc-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="ffmpeg libass libogg libvorbis flac opus x264 dav1d libva alsa-lib dbus libxml2 lua"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="VLC media player (libvlc core; Qt interface optional)"
+PKG_OPTS="--disable-shared --disable-qt --disable-lua --disable-nls --disable-a52 --disable-mad"

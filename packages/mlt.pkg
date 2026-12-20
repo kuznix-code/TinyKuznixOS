@@ -1,0 +1,9 @@
+PKG_VERSION=7.28.0
+PKG_URL=https://github.com/mltframework/mlt/releases/download/v$PKG_VERSION/mlt-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="ffmpeg libsndfile libsoxr"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="MLT multimedia framework"
+PKG_OPTS="-DMOD_QT=OFF -DMOD_QT6=OFF -DMOD_SDL2=OFF -DMOD_GTK2=OFF -DBUILD_TESTING=OFF"

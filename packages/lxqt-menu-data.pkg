@@ -1,0 +1,9 @@
+PKG_VERSION=2.1.0
+PKG_URL=https://github.com/lxqt/lxqt-menu-data/releases/download/$PKG_VERSION/lxqt-menu-data-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="lxqt-build-tools"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="Menu data"
+PKG_OPTS="-DBUILD_TESTING=OFF"

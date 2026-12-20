@@ -1,0 +1,10 @@
+PKG_VERSION=14.1.3
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="tdebase tdeaccessibility tdeadmin tdeartwork tdegraphics tdemultimedia tdenetwork tdepim tdeutils tdetoys tdegames tdeedu tdeaddons tdewebdev tdesdk"
+PKG_GROUP=Trinity
+PKG_EXPERIMENTAL=1
+PKG_DESC="Meta package: Trinity Desktop Environment (TDE) with all core modules"
+pkg_build() {
+  echo "meta package trinity: builds only its dependencies"
+}

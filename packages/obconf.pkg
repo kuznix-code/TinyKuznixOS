@@ -1,0 +1,7 @@
+PKG_VERSION=2.0.4
+PKG_URL=http://openbox.org/dist/obconf/obconf-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="openbox gtk3"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Openbox configuration"

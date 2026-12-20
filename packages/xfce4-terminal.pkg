@@ -1,0 +1,8 @@
+PKG_VERSION=1.1.3
+PKG_URL=https://archive.xfce.org/src/apps/xfce4-terminal/1.1/xfce4-terminal-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="vte libxfce4ui"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

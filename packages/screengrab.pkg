@@ -1,0 +1,9 @@
+PKG_VERSION=3.0.0
+PKG_URL=https://github.com/lxqt/screengrab/releases/download/$PKG_VERSION/screengrab-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="liblxqt libqtxdg"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt component screengrab"
+PKG_OPTS="-DBUILD_TESTING=OFF"

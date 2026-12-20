@@ -1,0 +1,9 @@
+PKG_VERSION=0.1.110
+PKG_URL=https://download.gimp.org/pub/babl/0.1/babl-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Pixel format library for GIMP"
+PKG_OPTS="-Dwith-docs=false -Denable-gir=false -Denable-vapi=false"

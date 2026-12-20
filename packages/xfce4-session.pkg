@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfce4-session/4.20/xfce4-session-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxfce4ui polkit"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Session manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

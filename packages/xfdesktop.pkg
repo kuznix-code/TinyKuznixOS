@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfdesktop/4.20/xfdesktop-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="thunar libxfce4ui exo garcon"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Desktop manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

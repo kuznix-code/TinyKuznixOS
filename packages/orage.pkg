@@ -1,0 +1,8 @@
+PKG_VERSION=4.12.1
+PKG_URL=https://archive.xfce.org/src/apps/orage/4.12/orage-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3 libxfce4ui"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Calendar"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

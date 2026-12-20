@@ -1,0 +1,9 @@
+PKG_VERSION=0.28.3
+PKG_URL=https://github.com/Exiv2/exiv2/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="zlib expat"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Image metadata"
+PKG_OPTS="-DEXIV2_BUILD_SAMPLES=OFF -DEXIV2_ENABLE_NLS=OFF -DEXIV2_BUILD_UNIT_TESTS=OFF"

@@ -1,0 +1,9 @@
+PKG_VERSION=2.1.0
+PKG_URL=https://github.com/lxqt/qtermwidget/releases/download/$PKG_VERSION/qtermwidget-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="qtbase lxqt-build-tools"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal widget"
+PKG_OPTS="-DBUILD_TESTING=OFF"

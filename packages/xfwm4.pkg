@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfwm4/4.20/xfwm4-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxfce4ui libwnck3 libxcomposite libxdamage libxrandr startup-notification"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Window manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

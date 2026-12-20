@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/thunar-volman/4.20/thunar-volman-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="thunar"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Removable media manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

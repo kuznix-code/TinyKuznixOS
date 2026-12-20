@@ -1,0 +1,8 @@
+PKG_VERSION=1.3.1
+PKG_URL=https://www.x.org/releases/individual/lib/libxt-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libx11 libsm"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 library libxt"
+PKG_OPTS="--disable-shared --disable-specs"

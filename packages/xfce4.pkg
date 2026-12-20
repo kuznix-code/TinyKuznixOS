@@ -1,0 +1,10 @@
+PKG_VERSION=4.20
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="xfce4-panel xfce4-settings xfce4-session xfwm4 xfdesktop xfce4-appfinder thunar thunar-volman xfce4-terminal mousepad ristretto xfce4-taskmanager xfce4-screenshooter xfce4-notifyd xfce4-power-manager xfce4-pulseaudio-plugin xfce4-whiskermenu-plugin xfce4-xkb-plugin xfce4-clipman-plugin parole xfburn orage xorg-server adwaita-icon-theme hicolor-icon-theme shared-mime-info desktop-file-utils xdg-utils"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Meta package: the whole XFCE desktop"
+pkg_build() {
+  echo "meta package xfce4: builds only its dependencies"
+}

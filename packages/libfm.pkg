@@ -1,0 +1,8 @@
+PKG_VERSION=1.3.2
+PKG_URL=https://downloads.sourceforge.net/pcmanfm/libfm-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="gtk3 menu-cache libexif"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="File management library"
+PKG_OPTS="--with-gtk=3 --disable-shared --disable-demo"

@@ -45,3 +45,13 @@ Variables available in `pkg_build`: `$CC` (musl-gcc), `$CFLAGS`, `$JOBS`, `$PREF
 ## beta4 additions
 165 recipes now ship in `packages/`, grouped in menuconfig: Toolchain (binutils, gmp/mpfr/mpc/isl, gcc, make, bison, flex, autotools, gdb, tcc ...), Utilities, Networking, Libraries, Languages (python3, ruby, guile, luajit ...), System (dbus, polkit, elogind, openrc ...), Graphics (wayland, mesa, libinput ...) and GNOME (gtk4, libadwaita, mutter, gjs, gnome-shell, nautilus ...).
 All new recipes are `PKG_EXPERIMENTAL=1`: their URLs and versions were not checked against the upstream servers. GCC, GDB and the GNOME stack build as recipes but cannot run on this kernel yet (fork/exec of large binaries, ptrace, DRM/KMS, Wayland, dynamic linking).
+
+## Desktops and applications (added after beta4)
+New menuconfig groups: **XFCE** (4.20, `xfce4` meta package), **LXDE** (`lxde`), **LXQt** (2.1, `lxqt`), **KDE** (Qt 6.8, Frameworks 6.9, Plasma 6.2, Gear 24.12, `kde-plasma`), **Trinity** (R14.1.3, `trinity`), **X11** (X.org server and client libraries), and **Applications**: Firefox (with nss, nspr, rust, node, cbindgen), LLVM/Clang/LLD, VLC, FFmpeg (already present) with x264/x265/lame/libvpx/dav1d/libass, LibreOffice, GIMP (babl, gegl, gexiv2, exiv2), Kdenlive (mlt, frei0r), Audacity (wxWidgets, portaudio, libsoxr).
+Selecting a meta package builds all of its dependencies in order (the dependency graph was checked: no missing recipes, no cycles).
+
+Caveats, stated plainly:
+- Every recipe is `PKG_EXPERIMENTAL=1`: URLs and versions were not checked (the authoring sandbox could not reach the upstream servers) and none of them has been built.
+- The recipes build everything static (`--disable-shared`, `BUILD_SHARED_LIBS=OFF`). Qt/KDE, GTK desktops, Firefox and LibreOffice expect shared libraries and plugins, so many will need per-package fixes.
+- None of the desktops can run yet: the kernel has no dynamic loader, DRM/KMS or Wayland, and X.org would only have a framebuffer and evdev. GIMP 2.10 formally needs GTK 2, which is not packaged.
+- `llvm`, `firefox`, `libreoffice`, `nss` and friends use a custom `pkg_build`; they are plausible first drafts, not tested recipes.

@@ -1,0 +1,8 @@
+PKG_VERSION=2.8.3
+PKG_URL=https://archive.xfce.org/src/panel-plugins/xfce4-whiskermenu-plugin/2.8/xfce4-whiskermenu-plugin-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="xfce4-panel garcon"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Whisker menu"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

@@ -1,0 +1,11 @@
+PKG_VERSION=4.1
+PKG_URL=https://bitbucket.org/multicoreware/x265_git/downloads/x265_$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="HEVC encoder"
+pkg_build() {
+  cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PFX" -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_ASSEMBLY=OFF
+  cmake --build build -j"$JOBS" && DESTDIR=$DEST cmake --install build
+}

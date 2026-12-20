@@ -1,0 +1,7 @@
+PKG_VERSION=0.8.19
+PKG_URL=https://github.com/tarot/leafpad/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="gtk3"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Text editor"

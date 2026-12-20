@@ -1,0 +1,9 @@
+PKG_VERSION=43.0
+PKG_URL=https://download.gnome.org/sources/libwnck/43/libwnck-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk3 startup-notification"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="Window navigator library"
+PKG_OPTS="-Dintrospection=disabled -Dgtk_doc=false"

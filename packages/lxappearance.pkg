@@ -1,0 +1,8 @@
+PKG_VERSION=0.6.3
+PKG_URL=https://downloads.sourceforge.net/lxde/lxappearance-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gtk3 dbus"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Theme switcher"
+PKG_OPTS="--enable-gtk3"

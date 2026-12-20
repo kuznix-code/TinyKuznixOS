@@ -1,0 +1,8 @@
+PKG_VERSION=3.6.1
+PKG_URL=http://openbox.org/dist/openbox/openbox-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="libxml2 pango libxcursor libxinerama libxrandr startup-notification"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Openbox window manager"
+PKG_OPTS="--disable-shared"

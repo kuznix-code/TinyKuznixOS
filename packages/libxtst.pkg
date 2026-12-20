@@ -1,0 +1,8 @@
+PKG_VERSION=1.2.5
+PKG_URL=https://www.x.org/releases/individual/lib/libXtst-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libx11"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 library libXtst"
+PKG_OPTS="--disable-shared --disable-specs"

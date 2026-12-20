@@ -1,0 +1,7 @@
+PKG_VERSION=1.1.0
+PKG_URL=https://downloads.sourceforge.net/lxde/menu-cache-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="glib libfm-extra"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Menu cache (LXDE)"

@@ -1,0 +1,12 @@
+PKG_VERSION=24.8.3.2
+PKG_URL=https://download.documentfoundation.org/libreoffice/src/24.8.3/libreoffice-24.8.3.2.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="libxml2 libxslt python3 harfbuzz freetype fontconfig cairo gtk3 nss curl libjpeg-turbo libpng boost-headers"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="LibreOffice (build needs Java, Perl, gperf and several GB of RAM)"
+pkg_build() {
+  ./autogen.sh --prefix="$PFX" --disable-dependency-tracking --without-java --without-help --without-myspell-dicts --disable-gtk3-kde5 --disable-cups --disable-odk --enable-release-build
+  make -j"$JOBS" && make install ${DEST:+DESTDIR=$DEST}
+}

@@ -1,0 +1,9 @@
+PKG_VERSION=6.8.1
+PKG_URL=https://download.qt.io/official_releases/qt/6.8/6.8.1/submodules/qtbase-everywhere-src-6.8.1.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="zlib libpng freetype harfbuzz fontconfig libxkbcommon pcre2 dbus glib libjpeg-turbo mesa"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Qt 6 base (static; needs libxkbcommon, freetype, harfbuzz, fontconfig)"
+PKG_OPTS="-GNinja -DFEATURE_static=ON -DFEATURE_xcb=OFF -DFEATURE_opengl=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF"

@@ -1,0 +1,7 @@
+PKG_VERSION=3.100
+PKG_URL=https://downloads.sourceforge.net/lame/lame-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="MP3 encoder"
+PKG_OPTS="--disable-shared --disable-frontend --disable-gtktest"

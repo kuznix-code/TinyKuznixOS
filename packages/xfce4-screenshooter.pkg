@@ -1,0 +1,8 @@
+PKG_VERSION=1.11.1
+PKG_URL=https://archive.xfce.org/src/apps/xfce4-screenshooter/1.11/xfce4-screenshooter-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="libxfce4ui exo"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Screenshot tool"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

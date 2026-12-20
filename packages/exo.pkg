@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/exo/4.20/exo-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="gtk3 libxfce4ui garcon"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Application library"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

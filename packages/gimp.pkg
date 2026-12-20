@@ -1,0 +1,8 @@
+PKG_VERSION=2.10.38
+PKG_URL=https://download.gimp.org/pub/gimp/v2.10/gimp-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_DEPS="babl gegl gexiv2 gtk3 gdk-pixbuf libpng libjpeg-turbo libtiff libwebp"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="GIMP image editor (2.10, GTK2 based: needs gtk2 which is not packaged)"
+PKG_OPTS="--disable-python --disable-shared --without-webkit --disable-gtk-doc"

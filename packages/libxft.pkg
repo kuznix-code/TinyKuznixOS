@@ -1,0 +1,8 @@
+PKG_VERSION=2.3.8
+PKG_URL=https://www.x.org/releases/individual/lib/libXft-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libx11 libxrender freetype fontconfig"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 library libXft"
+PKG_OPTS="--disable-shared --disable-specs"

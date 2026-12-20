@@ -1,0 +1,8 @@
+PKG_VERSION=3.2.6
+PKG_URL=https://github.com/wxWidgets/wxWidgets/releases/download/v$PKG_VERSION/wxWidgets-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_DEPS="gtk3 libpng libjpeg-turbo libtiff expat zlib"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="wxWidgets GUI toolkit (GTK3)"
+PKG_OPTS="--disable-shared --with-gtk=3"

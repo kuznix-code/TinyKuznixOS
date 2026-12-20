@@ -1,0 +1,8 @@
+PKG_VERSION=1.2.4
+PKG_URL=https://www.x.org/releases/individual/lib/libsm-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libx11 libice"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 library libsm"
+PKG_OPTS="--disable-shared --disable-specs"

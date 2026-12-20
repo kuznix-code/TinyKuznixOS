@@ -1,0 +1,8 @@
+PKG_VERSION=0.17.3
+PKG_URL=https://github.com/libass/libass/releases/download/$PKG_VERSION/libass-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="freetype fribidi harfbuzz fontconfig"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Subtitle renderer"
+PKG_OPTS="--disable-shared"

@@ -1,0 +1,9 @@
+PKG_VERSION=2.1.0
+PKG_URL=https://github.com/lxqt/lxqt-about/releases/download/$PKG_VERSION/lxqt-about-$PKG_VERSION.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="liblxqt"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt component lxqt-about"
+PKG_OPTS="-DBUILD_TESTING=OFF"

@@ -1,0 +1,9 @@
+PKG_VERSION=6.8.1
+PKG_URL=https://download.qt.io/official_releases/qt/6.8/6.8.1/submodules/qtwayland-everywhere-src-6.8.1.tar.xz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_DEPS="qtbase qtshadertools"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Qt 6 module qtwayland"
+PKG_OPTS="-DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF"

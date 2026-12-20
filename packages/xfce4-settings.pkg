@@ -1,0 +1,8 @@
+PKG_VERSION=4.20.0
+PKG_URL=https://archive.xfce.org/src/xfce/xfce4-settings/4.20/xfce4-settings-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="exo libxfce4ui garcon libxi libxrandr"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Settings manager"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

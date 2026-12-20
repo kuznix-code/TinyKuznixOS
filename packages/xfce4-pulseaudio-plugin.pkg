@@ -1,0 +1,8 @@
+PKG_VERSION=0.4.9
+PKG_URL=https://archive.xfce.org/src/panel-plugins/xfce4-pulseaudio-plugin/0.4/xfce4-pulseaudio-plugin-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="xfce4-panel libpulse"
+PKG_GROUP=XFCE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Volume plugin"
+PKG_OPTS="--disable-shared --disable-introspection --disable-vala --disable-gtk-doc"

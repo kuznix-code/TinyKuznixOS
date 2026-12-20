@@ -1,0 +1,8 @@
+PKG_VERSION=19.7.0
+PKG_URL=https://github.com/PortAudio/portaudio/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_DEPS="alsa-lib"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Audio I/O"
+PKG_OPTS="--disable-shared --without-jack"

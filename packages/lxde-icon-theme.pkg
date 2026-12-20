@@ -1,0 +1,6 @@
+PKG_VERSION=0.5.1
+PKG_URL=https://downloads.sourceforge.net/lxde/lxde-icon-theme-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXDE icons"

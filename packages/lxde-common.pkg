@@ -1,0 +1,7 @@
+PKG_VERSION=0.99.2
+PKG_URL=https://downloads.sourceforge.net/lxde/lxde-common-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="lxsession lxpanel pcmanfm lxmenu-data"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXDE common files"

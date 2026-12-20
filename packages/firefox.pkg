@@ -1,0 +1,12 @@
+PKG_VERSION=133.0.3
+PKG_URL=https://archive.mozilla.org/pub/firefox/releases/$PKG_VERSION/source/firefox-$PKG_VERSION.source.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_DEPS="gtk3 nss nspr llvm rust-bootstrap cbindgen nodejs python3 dbus libx11 libxcomposite libxdamage libxrandr libxtst alsa-lib libpulse nasm"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Firefox (mach build, GTK3; needs a dynamic loader and graphics the kernel does not have yet)"
+pkg_build() {
+  printf "%s\n" "ac_add_options --enable-application=browser" "ac_add_options --enable-release" "ac_add_options --disable-debug" "ac_add_options --without-wasm-sandboxed-libraries" "ac_add_options --disable-tests" "ac_add_options --enable-default-toolkit=cairo-gtk3" "ac_add_options --prefix=$PFX" > mozconfig
+  MOZCONFIG=$PWD/mozconfig ./mach build && MOZCONFIG=$PWD/mozconfig DESTDIR=$DEST ./mach install
+}

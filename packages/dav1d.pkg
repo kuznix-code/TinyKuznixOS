@@ -1,0 +1,8 @@
+PKG_VERSION=1.5.0
+PKG_URL=https://code.videolan.org/videolan/dav1d/-/archive/$PKG_VERSION/dav1d-$PKG_VERSION.tar.bz2
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="AV1 decoder"
+PKG_OPTS="-Denable_tools=false -Denable_tests=false"

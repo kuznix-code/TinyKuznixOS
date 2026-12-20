@@ -1,0 +1,9 @@
+PKG_VERSION=2.1.0
+PKG_URL=https://github.com/lxqt/lxqt-build-tools/releases/download/$PKG_VERSION/lxqt-build-tools-$PKG_VERSION.tar.xz
+PKG_TYPE=
+PKG_KIND=lib
+PKG_DEPS="qtbase"
+PKG_GROUP=LXQt
+PKG_EXPERIMENTAL=1
+PKG_DESC="LXQt build tools"
+PKG_OPTS="-DBUILD_TESTING=OFF"

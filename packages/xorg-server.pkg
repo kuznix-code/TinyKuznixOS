@@ -1,0 +1,9 @@
+PKG_VERSION=21.1.15
+PKG_URL=https://www.x.org/releases/individual/xserver/xorg-server-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="libx11 libxfont2 libxkbcommon pixman libdrm mesa"
+PKG_GROUP=X11
+PKG_EXPERIMENTAL=1
+PKG_DESC="X.Org server (needs DRM/evdev; kernel provides fb + evdev only)"
+PKG_OPTS="-Dxorg=true -Dxephyr=false -Dglamor=false -Dsystemd_logind=false -Dudev=false -Dudev_kms=false"

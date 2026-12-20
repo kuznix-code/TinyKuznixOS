@@ -1,0 +1,9 @@
+PKG_VERSION=2.22.0
+PKG_URL=https://github.com/intel/libva/releases/download/$PKG_VERSION/libva-$PKG_VERSION.tar.bz2
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="libdrm"
+PKG_GROUP=Applications
+PKG_EXPERIMENTAL=1
+PKG_DESC="Video acceleration API"
+PKG_OPTS="-Denable_docs=false"

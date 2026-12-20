@@ -1,0 +1,9 @@
+PKG_VERSION=0.21.0
+PKG_URL=https://github.com/sddm/sddm/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_DEPS="qtbase qtdeclarative"
+PKG_GROUP=KDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Display manager"
+PKG_OPTS="-DBUILD_MAN_PAGES=OFF -DNO_SYSTEMD=ON -DUSE_ELOGIND=ON"

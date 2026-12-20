@@ -1,0 +1,7 @@
+PKG_VERSION=0.5.4.24
+PKG_URL=https://github.com/ib/xarchiver/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="gtk3"
+PKG_GROUP=LXDE
+PKG_EXPERIMENTAL=1
+PKG_DESC="Archive manager"
