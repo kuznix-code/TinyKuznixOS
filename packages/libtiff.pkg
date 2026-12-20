@@ -1,0 +1,8 @@
+PKG_VERSION=4.7.0
+PKG_URL=https://download.osgeo.org/libtiff/tiff-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="zlib libjpeg-turbo"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="TIFF library"
+PKG_OPTS="--disable-shared --disable-docs"

@@ -1,0 +1,10 @@
+PKG_VERSION=6.0
+PKG_URL=https://sourceforge.net/projects/infozip/files/UnZip%206.x%20%28latest%29/UnZip%206.0/unzip60.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Unzip"
+pkg_build() {
+  make -f unix/Makefile generic CC="$CC -static" && install -Dm755 unzip "$DEST$PFX/bin/unzip"
+}

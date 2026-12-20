@@ -1,0 +1,7 @@
+PKG_VERSION=1.12.1
+PKG_URL=https://github.com/ninja-build/ninja/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Ninja build tool"

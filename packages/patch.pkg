@@ -1,0 +1,6 @@
+PKG_VERSION=2.7.6
+PKG_URL=https://ftp.gnu.org/gnu/patch/patch-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Apply diffs"

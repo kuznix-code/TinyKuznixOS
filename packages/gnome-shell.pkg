@@ -1,0 +1,9 @@
+PKG_VERSION=47.2
+PKG_URL=https://download.gnome.org/sources/gnome-shell/47/gnome-shell-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="mutter gjs gnome-desktop gsettings-desktop-schemas gnome-session gnome-settings-daemon polkit libadwaita"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="The GNOME shell (does not run: needs DRM/KMS, Wayland sockets, dynamic linking, GJS)"
+PKG_OPTS="-Dtests=false -Dsystemd=false -Dnetworkmanager=false -Dportal_helper=false -Dman=false"

@@ -1,0 +1,8 @@
+PKG_VERSION=255.17
+PKG_URL=https://github.com/elogind/elogind/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="dbus"
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="systemd-free login manager"

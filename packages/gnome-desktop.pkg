@@ -1,0 +1,9 @@
+PKG_VERSION=44.1
+PKG_URL=https://download.gnome.org/sources/gnome-desktop/44/gnome-desktop-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 gsettings-desktop-schemas"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME desktop library"
+PKG_OPTS="-Dintrospection=false -Ddebug_tools=false -Dudev=disabled"

@@ -1,0 +1,8 @@
+PKG_VERSION=1.4.76
+PKG_URL=https://download.lighttpd.net/lighttpd/releases-1.4.x/lighttpd-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=app
+PKG_DEPS="pcre2 zlib"
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="Light HTTP server"

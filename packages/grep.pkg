@@ -1,0 +1,7 @@
+PKG_VERSION=3.11
+PKG_URL=https://ftp.gnu.org/gnu/grep/grep-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU grep"
+PKG_OPTS="--disable-nls"

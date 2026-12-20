@@ -1,0 +1,9 @@
+PKG_VERSION=4.16.7
+PKG_URL=https://download.gnome.org/sources/gtk4/4.16/gtk4-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib pango cairo gdk-pixbuf graphene libepoxy fribidi harfbuzz libxkbcommon wayland wayland-protocols"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GTK 4 toolkit"
+PKG_OPTS="-Dbuild-tests=false -Dbuild-demos=false -Dbuild-examples=false -Dmedia-gstreamer=disabled -Dx11-backend=false -Dwayland-backend=true -Dintrospection=disabled"

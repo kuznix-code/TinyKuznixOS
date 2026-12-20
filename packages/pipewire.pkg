@@ -1,0 +1,9 @@
+PKG_VERSION=1.2.7
+PKG_URL=https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/$PKG_VERSION/pipewire-$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="dbus alsa-lib"
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="Audio/video server (needs ALSA devices)"
+PKG_OPTS="-Dtests=disabled -Dexamples=disabled -Dsystemd=disabled -Ddocs=disabled"

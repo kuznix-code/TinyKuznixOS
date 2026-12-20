@@ -1,0 +1,9 @@
+PKG_VERSION=1.23.1
+PKG_URL=https://gitlab.freedesktop.org/wayland/wayland/-/releases/$PKG_VERSION/downloads/wayland-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="libffi expat"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Wayland protocol library"
+PKG_OPTS="-Ddocumentation=false -Dtests=false -Ddtd_validation=false"

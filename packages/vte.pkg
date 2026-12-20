@@ -1,0 +1,9 @@
+PKG_VERSION=0.78.2
+PKG_URL=https://download.gnome.org/sources/vte/0.78/vte-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 pcre2"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Terminal widget"
+PKG_OPTS="-Dgtk3=false -Dgtk4=true -Dgir=false -Dvapi=false -Ddocs=false"

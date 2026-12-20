@@ -1,0 +1,9 @@
+PKG_VERSION=2.54.0
+PKG_URL=https://download.gnome.org/sources/at-spi2-core/2.54/at-spi2-core-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib dbus"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Accessibility bus"
+PKG_OPTS="-Dintrospection=disabled -Dx11=disabled"

@@ -1,0 +1,8 @@
+PKG_VERSION=4.2.1
+PKG_URL=https://ftp.gnu.org/gnu/mpfr/mpfr-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="gmp"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Multiple-precision floating point"
+PKG_OPTS="--disable-shared --enable-static"

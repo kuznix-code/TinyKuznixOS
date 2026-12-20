@@ -1,0 +1,7 @@
+PKG_VERSION=1.17
+PKG_URL=https://ftp.gnu.org/gnu/automake/automake-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="autoconf"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Makefile.in generator"

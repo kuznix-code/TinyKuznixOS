@@ -1,0 +1,10 @@
+PKG_VERSION=2.1.3
+PKG_URL=https://oldmanprogrammer.net/tar/tree/tree-$PKG_VERSION.tgz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Directory listing"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" LDFLAGS=-static && install -Dm755 tree "$DEST$PFX/bin/tree"
+}

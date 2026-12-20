@@ -1,0 +1,10 @@
+PKG_VERSION=2024-01-13
+PKG_URL=https://bellard.org/quickjs/quickjs-$PKG_VERSION.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Languages
+PKG_EXPERIMENTAL=1
+PKG_DESC="QuickJS JavaScript engine"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" CONFIG_LTO= qjs && install -Dm755 qjs "$DEST$PFX/bin/qjs"
+}

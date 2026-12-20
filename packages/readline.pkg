@@ -1,0 +1,8 @@
+PKG_VERSION=8.2.13
+PKG_URL=https://ftp.gnu.org/gnu/readline/readline-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="ncurses"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU readline"
+PKG_OPTS="--disable-shared --with-curses"

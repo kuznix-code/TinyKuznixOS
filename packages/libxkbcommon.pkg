@@ -1,0 +1,9 @@
+PKG_VERSION=1.7.0
+PKG_URL=https://xkbcommon.org/download/libxkbcommon-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="xkeyboard-config"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="XKB library"
+PKG_OPTS="-Denable-docs=false -Denable-x11=false -Denable-wayland=false"

@@ -1,0 +1,6 @@
+PKG_VERSION=5.46
+PKG_URL=https://astron.com/pub/file/file-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="File type detection"

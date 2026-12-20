@@ -1,0 +1,7 @@
+PKG_VERSION=4.2
+PKG_URL=https://github.com/dosfstools/dosfstools/releases/download/v$PKG_VERSION/dosfstools-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="FAT tools"
+PKG_OPTS="--without-udev"

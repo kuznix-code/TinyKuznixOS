@@ -1,0 +1,10 @@
+PKG_VERSION=3.0
+PKG_URL=https://sourceforge.net/projects/infozip/files/Zip%203.x%20%28latest%29/3.0/zip30.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Zip"
+pkg_build() {
+  make -f unix/Makefile generic CC="$CC -static" && install -Dm755 zip "$DEST$PFX/bin/zip"
+}

@@ -1,0 +1,9 @@
+PKG_VERSION=47.3
+PKG_URL=https://download.gnome.org/sources/mutter/47/mutter-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 libinput libdrm wayland libxkbcommon gsettings-desktop-schemas graphene mesa elogind"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME compositor (needs DRM/KMS and a dynamic loader)"
+PKG_OPTS="-Dtests=disabled -Dx11=false -Dxwayland=false -Dintrospection=false -Ddocs=false"

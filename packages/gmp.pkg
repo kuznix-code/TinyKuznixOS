@@ -1,0 +1,7 @@
+PKG_VERSION=6.3.0
+PKG_URL=https://ftp.gnu.org/gnu/gmp/gmp-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU multiple precision arithmetic"
+PKG_OPTS="--disable-shared --enable-static"

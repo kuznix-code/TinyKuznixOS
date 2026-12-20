@@ -1,0 +1,8 @@
+PKG_VERSION=9.1.0900
+PKG_URL=https://github.com/vim/vim/archive/refs/tags/v$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="ncurses"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Vi IMproved"
+PKG_OPTS="--with-features=small --disable-gui --without-x --disable-nls"

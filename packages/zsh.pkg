@@ -1,0 +1,8 @@
+PKG_VERSION=5.9
+PKG_URL=https://sourceforge.net/projects/zsh/files/zsh/$PKG_VERSION/zsh-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="ncurses"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Z shell"
+PKG_OPTS="--without-tcsetpgrp --disable-gdbm"

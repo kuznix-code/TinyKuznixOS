@@ -1,0 +1,9 @@
+PKG_VERSION=3.26.4
+PKG_URL=https://download.gnome.org/sources/geocode-glib/3.26/geocode-glib-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib json-glib libsoup"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Geocoding"
+PKG_OPTS="-Dintrospection=false -Denable-gtk-doc=false"

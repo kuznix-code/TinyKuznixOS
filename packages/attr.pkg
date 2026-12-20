@@ -1,0 +1,7 @@
+PKG_VERSION=2.5.2
+PKG_URL=https://download.savannah.nongnu.org/releases/attr/attr-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="Extended attributes"
+PKG_OPTS="--disable-shared --disable-nls"

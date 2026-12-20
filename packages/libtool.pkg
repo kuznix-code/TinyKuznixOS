@@ -1,0 +1,7 @@
+PKG_VERSION=2.5.4
+PKG_URL=https://ftp.gnu.org/gnu/libtool/libtool-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="m4"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Generic library support script"

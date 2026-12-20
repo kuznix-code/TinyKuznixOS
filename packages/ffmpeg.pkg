@@ -1,0 +1,7 @@
+PKG_VERSION=7.1
+PKG_URL=https://ffmpeg.org/releases/ffmpeg-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="FFmpeg"
+PKG_OPTS="--disable-shared --enable-static --disable-doc --disable-network --disable-ffplay --disable-x86asm"

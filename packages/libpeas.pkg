@@ -1,0 +1,9 @@
+PKG_VERSION=1.36.0
+PKG_URL=https://download.gnome.org/sources/libpeas/1.36/libpeas-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Plugin engine"
+PKG_OPTS="-Dintrospection=false -Dvapi=false -Dgtk_doc=false -Dpython3=false"

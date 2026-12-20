@@ -1,0 +1,8 @@
+PKG_VERSION=0.55.1
+PKG_URL=https://github.com/OpenRC/openrc/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenRC init"
+PKG_OPTS="-Dpam=false -Dselinux=disabled"

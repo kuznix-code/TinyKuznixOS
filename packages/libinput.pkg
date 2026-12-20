@@ -1,0 +1,9 @@
+PKG_VERSION=1.27.0
+PKG_URL=https://gitlab.freedesktop.org/libinput/libinput/-/archive/$PKG_VERSION/libinput-$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="libevdev"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Input device library"
+PKG_OPTS="-Dtests=false -Ddebug-gui=false -Dlibwacom=false"

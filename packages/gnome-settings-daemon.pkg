@@ -1,0 +1,9 @@
+PKG_VERSION=47.2
+PKG_URL=https://download.gnome.org/sources/gnome-settings-daemon/47/gnome-settings-daemon-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 gsettings-desktop-schemas gnome-desktop libnotify"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME settings daemon"
+PKG_OPTS="-Dsystemd=false -Dwayland=true"

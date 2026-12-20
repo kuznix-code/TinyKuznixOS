@@ -20,7 +20,7 @@ $(error ARCH=$(ARCH): only amd64 is implemented so far - see docs/PORTING.md and
 endif
 
 KSRC := src/core/klib.c src/core/mm.c src/core/main.c src/core/sched.c src/core/syscalls.c src/core/sys_fs.c \
-        src/core/sys_proc.c src/core/firmware.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
+        src/core/sys_proc.c src/core/abi.c src/core/abi_win.c src/core/abi_load.c src/core/firmware.c src/fs/tar.c src/fs/vfs.c src/fs/file.c src/fs/proc.c src/fs/elf.c \
         src/drivers/input.c src/drivers/pci.c src/drivers/tty.c src/drivers/usb.c src/drivers/i2c_hid.c src/drivers/e1000.c src/drivers/rtl8169.c src/drivers/hda.c src/drivers/evdev.c src/drivers/virtio_net.c src/drivers/blk.c src/net/net.c src/net/sock.c src/net/unix.c src/gui/gui.c \
         src/arch/x86_64/cpu.c src/arch/x86_64/boot.c
 KOBJ := $(patsubst %.c,$(OUT)/%.o,$(KSRC))
@@ -32,7 +32,7 @@ FW    ?= $(patsubst "%",%,$(CONFIG_FIRMWARE_FILES))
 # build configuration: `make menuconfig` (or `make defconfig`) writes .config; every CONFIG_* not set to "n" is enabled
 -include .config
 cfg = $(if $(filter n,$(CONFIG_$(1))),0,1)
-CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_RTL8169 DRV_VIRTIO_NET DRV_USB DRV_USB_NET DRV_BLK DESK_BFDI_THEME DESK_WIN11_THEME DESK_APPMENU SOUND SOUND_STARTUP SOUND_SHUTDOWN LINUX_GUI,-DCONFIG_$(o)=$(call cfg,$(o)))
+CFGFLAGS := $(foreach o,FIRMWARE DRV_I2C_HID DRV_E1000 DRV_RTL8169 DRV_VIRTIO_NET DRV_USB DRV_USB_NET DRV_BLK DESK_BFDI_THEME DESK_WIN11_THEME DESK_APPMENU ABI_BSD ABI_DARWIN ABI_WINDOWS ABI_ZIRCON SOUND SOUND_STARTUP SOUND_SHUTDOWN LINUX_GUI,-DCONFIG_$(o)=$(call cfg,$(o)))
 # server builds contain no desktop code at all (TK_DESKTOP=0); only MODE=desktop compiles the window/bar/mouse cursor
 # PROFILE=tv|phone|pda|tablet|oldphone: desktop ISO that boots into the device launcher (tklauncher)
 PROFILE ?=
@@ -48,7 +48,7 @@ KCFLAGS := -DTK_DESKTOP=$(TKDESK) $(CFGFLAGS) -target x86_64-unknown-windows -ff
 # Build variants:  MODE=server|desktop (default server = no desktop).  Both carry busybox + apk when `make build-deps` has run.
 UCC     ?= $(or $(wildcard $(DEPSDIR)/musl/bin/musl-gcc),musl-gcc)
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic $(CFGFLAGS) -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
+UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello tkabi $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
 # the "-builtin" suffix is kept so older installs still find their <variant>.latest update manifest
@@ -89,7 +89,7 @@ $(OUT)/profile.stamp: FORCE
 	@mkdir -p $(OUT); echo "$(PROFILE)" | cmp -s - $@ || echo "$(PROFILE)" > $@
 FORCE:
 
-$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/net/net.h $(OUT)/mode.stamp
+$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/core/abi.h src/core/abi_tables.h src/net/net.h $(OUT)/mode.stamp
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 
@@ -137,7 +137,7 @@ $(OUT)/payload.tar: $(OUT)/BOOTX64.EFI $(OUT)/tkkernel.bin $(OUT)/grub/core.img 
 
 # initrd = [Alpine rootfs] + overlay + TinyKuznixOS programs.  Alpine's /sbin/init and /bin/busybox are never overwritten.
 # initrd-base.tar is the installed system; initrd.tar (the live medium) additionally carries the installer payload.
-$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) $(wildcard $(DEPSROOT)/bin/busybox) tools/terminfo-install.sh Makefile $(OUT)/profile.stamp
+$(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(OVERLAY) -type f 2>/dev/null) $(wildcard $(DEPSROOT)/bin/busybox) tools/terminfo-install.sh tools/mkabitests.py Makefile $(OUT)/profile.stamp
 	rm -rf $(OUT)/stage && mkdir -p $(OUT)/stage
 	[ ! -d "$(DEPSROOT)" ] || cp -a "$(DEPSROOT)/." $(OUT)/stage/
 	mkdir -p $(OUT)/stage/bin $(OUT)/stage/sbin $(OUT)/stage/usr/bin $(OUT)/stage/etc $(OUT)/stage/dev $(OUT)/stage/proc $(OUT)/stage/sys $(OUT)/stage/tmp $(OUT)/stage/run
@@ -146,6 +146,8 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	for f in $(FW); do [ -f "$(FWDIR)/$$f" ] || { echo "FW: $(FWDIR)/$$f not found"; exit 1; }; mkdir -p "$(OUT)/stage/lib/firmware/$$(dirname $$f)"; cp "$(FWDIR)/$$f" "$(OUT)/stage/lib/firmware/$$f"; done
 	cp $(OUT)/root/bin/tkinit $(OUT)/stage/sbin/tkinit
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
+	cp $(OUT)/root/bin/tkabi $(OUT)/stage/usr/bin/
+	python3 tools/mkabitests.py $(OUT)/stage/usr/share/abitests
 	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tksettings $(OUT)/root/bin/tkinstgui $(OUT)/root/bin/tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
 	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(or $(CONFIG_DESK_WALLPAPER),y))),mkdir -p $(OUT)/stage/usr/share/wallpapers && cp assets/wallpapers/*.jpg $(OUT)/stage/usr/share/wallpapers/)
 	$(if $(filter n,$(CONFIG_SOUND)),,mkdir -p $(OUT)/stage/usr/share/sounds && cp assets/sounds/*.wav $(OUT)/stage/usr/share/sounds/)

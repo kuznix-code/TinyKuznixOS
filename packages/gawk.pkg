@@ -1,0 +1,7 @@
+PKG_VERSION=5.3.1
+PKG_URL=https://ftp.gnu.org/gnu/gawk/gawk-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU awk"
+PKG_OPTS="--disable-nls --without-readline"

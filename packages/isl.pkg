@@ -1,0 +1,8 @@
+PKG_VERSION=0.26
+PKG_URL=https://libisl.sourceforge.io/isl-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="gmp"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Integer set library (GCC loop optimizer)"
+PKG_OPTS="--disable-shared --enable-static"

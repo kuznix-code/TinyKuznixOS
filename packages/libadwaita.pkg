@@ -1,0 +1,9 @@
+PKG_VERSION=1.6.2
+PKG_URL=https://download.gnome.org/sources/libadwaita/1.6/libadwaita-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Adwaita widgets for GTK 4"
+PKG_OPTS="-Dtests=false -Dexamples=false -Dintrospection=disabled -Dvapi=false"

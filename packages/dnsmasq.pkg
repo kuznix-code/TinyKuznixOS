@@ -1,0 +1,10 @@
+PKG_VERSION=2.91
+PKG_URL=https://thekelleys.org.uk/dnsmasq/dnsmasq-$PKG_VERSION.tar.xz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="DNS/DHCP server"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" LDFLAGS=-static && install -Dm755 src/dnsmasq "$DEST$PFX/sbin/dnsmasq"
+}

@@ -26,7 +26,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION_STR "0.2.0.beta3"
+#define VERSION_STR "0.2.0.beta4"
 #define LIVE_PAYLOAD "/usr/share/tkinstall/payload.tar"
 #define LIVE_DIR_PREFIX "usr/share/tkinstall"
 #define ESP_NAME "TinyKuznixOS ESP"
@@ -922,7 +922,7 @@ static int do_install(int argc, char **argv) {
 }
 
 /* ------------------------------------------------------------------ updater */
-/* "0.2.0.beta3" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
+/* "0.2.0.beta4" < "0.2.0" (a .betaN / .rcN suffix sorts before the release); betas compare by N */
 static int vercmp(const char *a, const char *b) {
     const char *pa = strstr(a, ".beta"), *pb = strstr(b, ".beta");
     if (pa || pb) {

@@ -71,6 +71,15 @@ TREE = [
    S('PACKS', '', 'Optional Alpine packages offered by the installer', 'Space separated, e.g. "nano fastfetch"; downloaded at build time.'),
    B('FIRMWARE', True, 'Firmware loader (/lib/firmware)', 'Lets drivers load binary firmware from the root filesystem (docs/FIRMWARE.md).'),
    S('FIRMWARE_FILES', '', 'Firmware files to bundle', 'Space separated paths below FWDIR (default /lib/firmware), e.g. "rtlwifi/rtl8821cufw.bin".', 'FIRMWARE')),
+ M('Toolchain (for `make build-deps`)',
+   S('DEPS_COMPILER', 'clang', 'Compiler used to build musl and the dependencies: gcc or clang',
+     'gcc   = [target]-gcc (e.g. x86_64-pc-linux-gnu-gcc, else plain gcc when it targets this machine)\nclang = clang --target=[target]\nEither way musl stays the C library (scripts/toolchain.sh). The DEPS_CC environment variable overrides this.'),
+   S('DEPS_TARGET', '', 'Target triple override', 'Empty = [arch]-pc-linux-gnu for the build architecture (x86_64-pc-linux-gnu, aarch64-pc-linux-gnu, i686-pc-linux-gnu).')),
+ M('Foreign syscall ABIs',
+   B('ABI_BSD', True, 'FreeBSD / OpenBSD / NetBSD static binaries', 'Detected from ELF OSABI / PT_NOTE; see docs/ABI.md.'),
+   B('ABI_DARWIN', True, 'Darwin (macOS) static Mach-O binaries (BSD + Mach traps)', 'Freestanding x86_64 Mach-O only: no dyld.'),
+   B('ABI_WINDOWS', True, 'Windows PE64 console programs (NT services + Win32 shim)', 'Freestanding / minimal-import programs: no ntdll.dll, no kernel32.dll.'),
+   B('ABI_ZIRCON', True, 'Zircon (Fuchsia) syscalls', 'TinyKuznixOS numbering, see userland/tkzx.h.')),
  M('Device drivers',
    M('Input devices',
      B('DRV_USB', True, 'USB (xHCI) keyboard and mouse', 'Off = PS/2 only.'),
@@ -257,6 +266,8 @@ def check(v):
     for n, e in OPTS.items():
         if e[0] == 'bool' and v[n] and e[5] and e[5] != 'MODE_DESKTOP' and not v[e[5]]:  # desktop options are simply inert in server builds
             print('CONFIG_%s is enabled but needs CONFIG_%s' % (n, e[5])); bad = 1
+    if v.get('DEPS_COMPILER') not in ('gcc', 'clang'):
+        print('CONFIG_DEPS_COMPILER must be "gcc" or "clang"'); bad = 1
     return bad
 
 if __name__ == '__main__':
@@ -269,6 +280,10 @@ if __name__ == '__main__':
         sys.exit(0)
     if '--pkg-custom' in sys.argv:  # recipe files outside packages/ (CONFIG_PKG_CUSTOM)
         print(' '.join(p for n, p, c in pkg_recipes() if os.path.dirname(os.path.abspath(p)) not in (os.path.abspath(os.path.join(ROOT, 'packages')), os.path.abspath(os.path.join(ROOT, 'packages/custom')))))
+        sys.exit(0)
+    if '--get' in sys.argv:        # --get NAME: print the value (bools as y/n); used by scripts
+        n = sys.argv[sys.argv.index('--get') + 1].replace('CONFIG_', '')
+        print(('y' if v[n] else 'n') if isinstance(v.get(n), bool) else v.get(n, ''))
         sys.exit(0)
     if '--check' in sys.argv: sys.exit(check(v))
     if '--default' in sys.argv: save({n: e[2] for n, e in OPTS.items()}); print('wrote .config'); sys.exit(0)

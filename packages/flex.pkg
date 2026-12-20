@@ -1,0 +1,8 @@
+PKG_VERSION=2.6.4
+PKG_URL=https://github.com/westes/flex/releases/download/v$PKG_VERSION/flex-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="m4"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Lexer generator"
+PKG_OPTS="--disable-nls --disable-shared"

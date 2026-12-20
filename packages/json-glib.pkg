@@ -1,0 +1,9 @@
+PKG_VERSION=1.10.0
+PKG_URL=https://download.gnome.org/sources/json-glib/1.10/json-glib-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="JSON for GLib"
+PKG_OPTS="-Dintrospection=disabled -Dtests=false"

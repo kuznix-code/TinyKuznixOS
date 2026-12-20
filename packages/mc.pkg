@@ -1,0 +1,7 @@
+PKG_VERSION=4.8.32
+PKG_URL=https://ftp.osuosl.org/pub/midnightcommander/mc-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="glib ncurses"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Midnight Commander"

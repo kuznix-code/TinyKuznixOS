@@ -1,0 +1,7 @@
+PKG_VERSION=1.47.2
+PKG_URL=https://www.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v$PKG_VERSION/e2fsprogs-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="ext2/3/4 tools"
+PKG_OPTS="--disable-nls --disable-fuse2fs --disable-defrag"

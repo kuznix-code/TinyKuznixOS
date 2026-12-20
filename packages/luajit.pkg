@@ -1,0 +1,10 @@
+PKG_VERSION=2.1
+PKG_URL=https://github.com/LuaJIT/LuaJIT/archive/refs/heads/v$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=app
+PKG_GROUP=Languages
+PKG_EXPERIMENTAL=1
+PKG_DESC="LuaJIT"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" BUILDMODE=static && make install PREFIX="$PFX" ${DEST:+DESTDIR=$DEST}
+}

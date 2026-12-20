@@ -1,0 +1,6 @@
+PKG_VERSION=9.20.4
+PKG_URL=https://downloads.isc.org/isc/bind9/$PKG_VERSION/bind-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="dig and friends (experimental)"

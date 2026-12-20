@@ -1,0 +1,8 @@
+PKG_VERSION=1.4.3
+PKG_URL=https://downloads.xiph.org/releases/flac/flac-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libogg"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="FLAC codec"
+PKG_OPTS="--disable-shared --disable-cpplibs"

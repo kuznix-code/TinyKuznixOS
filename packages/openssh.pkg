@@ -1,0 +1,8 @@
+PKG_VERSION=9.9p1
+PKG_URL=https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="zlib openssl"
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenSSH client and server"
+PKG_OPTS="--without-pam --with-privsep-path=/var/empty"

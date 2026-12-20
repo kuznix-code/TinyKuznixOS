@@ -1,0 +1,8 @@
+PKG_VERSION=2.4.124
+PKG_URL=https://dri.freedesktop.org/libdrm/libdrm-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="DRM library (kernel has no DRM yet)"
+PKG_OPTS="-Dtests=false -Dintel=disabled -Dradeon=disabled -Damdgpu=disabled -Dnouveau=disabled"

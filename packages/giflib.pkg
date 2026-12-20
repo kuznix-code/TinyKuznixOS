@@ -1,0 +1,10 @@
+PKG_VERSION=5.2.2
+PKG_URL=https://sourceforge.net/projects/giflib/files/giflib-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="GIF library"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" libgif.a && install -Dm644 libgif.a "$DEST$PFX/lib/libgif.a" && install -Dm644 gif_lib.h "$DEST$PFX/include/gif_lib.h"
+}

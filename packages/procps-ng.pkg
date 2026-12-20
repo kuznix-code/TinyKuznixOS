@@ -1,0 +1,8 @@
+PKG_VERSION=4.0.4
+PKG_URL=https://sourceforge.net/projects/procps-ng/files/Production/procps-ng-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="ncurses"
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="ps, top, free"
+PKG_OPTS="--disable-nls --disable-shared --without-systemd"

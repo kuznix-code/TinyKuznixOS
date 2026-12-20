@@ -1,0 +1,7 @@
+PKG_VERSION=1.8.0.1
+PKG_URL=http://www.dest-unreach.org/socat/download/socat-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="Socket relay"
+PKG_OPTS="--disable-openssl --disable-readline"

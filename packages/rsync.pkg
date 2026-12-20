@@ -1,0 +1,7 @@
+PKG_VERSION=3.3.0
+PKG_URL=https://download.samba.org/pub/rsync/src/rsync-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="File synchronisation"
+PKG_OPTS="--disable-xxhash --disable-lz4 --disable-md2man --with-included-popt --with-included-zlib"

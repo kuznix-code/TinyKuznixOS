@@ -1,0 +1,10 @@
+PKG_VERSION=1.86.0
+PKG_URL=https://archives.boost.io/release/$PKG_VERSION/source/boost_1_86_0.tar.bz2
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="Boost headers only"
+pkg_build() {
+  mkdir -p "$DEST$PFX/include" && cp -a boost "$DEST$PFX/include/"
+}

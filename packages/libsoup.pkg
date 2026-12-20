@@ -1,0 +1,9 @@
+PKG_VERSION=3.6.1
+PKG_URL=https://download.gnome.org/sources/libsoup/3.6/libsoup-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib libxml2 sqlite"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="HTTP client library"
+PKG_OPTS="-Dtests=false -Dintrospection=disabled -Dvapi=disabled -Dtls_check=false"

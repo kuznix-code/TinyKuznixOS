@@ -1,0 +1,7 @@
+PKG_VERSION=1.2.13
+PKG_URL=https://www.alsa-project.org/files/pub/lib/alsa-lib-$PKG_VERSION.tar.bz2
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="ALSA library (needs /dev/snd, which this kernel lacks)"
+PKG_OPTS="--disable-shared --disable-python"

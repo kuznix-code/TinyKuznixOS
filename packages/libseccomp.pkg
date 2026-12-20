@@ -1,0 +1,7 @@
+PKG_VERSION=2.5.5
+PKG_URL=https://github.com/seccomp/libseccomp/releases/download/v$PKG_VERSION/libseccomp-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="seccomp library"
+PKG_OPTS="--disable-shared"

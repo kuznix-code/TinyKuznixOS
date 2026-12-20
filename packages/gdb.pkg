@@ -1,0 +1,8 @@
+PKG_VERSION=15.2
+PKG_URL=https://ftp.gnu.org/gnu/gdb/gdb-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="gmp mpfr ncurses"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU debugger (needs ptrace, which this kernel lacks)"
+PKG_OPTS="--disable-nls --disable-werror --without-python --without-guile"

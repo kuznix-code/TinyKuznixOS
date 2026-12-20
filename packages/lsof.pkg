@@ -1,0 +1,6 @@
+PKG_VERSION=4.99.3
+PKG_URL=https://github.com/lsof-org/lsof/releases/download/$PKG_VERSION/lsof-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="List open files"

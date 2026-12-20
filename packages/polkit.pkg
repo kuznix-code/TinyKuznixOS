@@ -1,0 +1,9 @@
+PKG_VERSION=125
+PKG_URL=https://github.com/polkit-org/polkit/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib dbus"
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="PolicyKit"
+PKG_OPTS="-Dtests=false -Dman=false -Dintrospection=false -Dsession_tracking=libelogind"

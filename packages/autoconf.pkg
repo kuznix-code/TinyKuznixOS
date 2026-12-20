@@ -1,0 +1,7 @@
+PKG_VERSION=2.72
+PKG_URL=https://ftp.gnu.org/gnu/autoconf/autoconf-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="m4"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Configure script generator"

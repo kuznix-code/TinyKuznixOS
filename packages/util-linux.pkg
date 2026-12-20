@@ -1,0 +1,7 @@
+PKG_VERSION=2.40.2
+PKG_URL=https://www.kernel.org/pub/linux/utils/util-linux/v2.40/util-linux-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="util-linux (libs)"
+PKG_OPTS="--disable-shared --disable-nls --without-python --without-systemd --disable-all-programs --enable-libuuid --enable-libblkid"

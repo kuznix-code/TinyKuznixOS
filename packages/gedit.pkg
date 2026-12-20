@@ -1,0 +1,9 @@
+PKG_VERSION=48.1
+PKG_URL=https://download.gnome.org/sources/gedit/48/gedit-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 libpeas"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="gedit text editor (experimental)"
+PKG_OPTS="-Dgtk_doc=false"

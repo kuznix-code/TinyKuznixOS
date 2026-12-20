@@ -1,0 +1,9 @@
+PKG_VERSION=47.1
+PKG_URL=https://download.gnome.org/sources/gsettings-desktop-schemas/47/gsettings-desktop-schemas-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GSettings schemas"
+PKG_OPTS="-Dintrospection=false"

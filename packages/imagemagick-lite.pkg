@@ -1,0 +1,8 @@
+PKG_VERSION=7.1.1-40
+PKG_URL=https://github.com/ImageMagick/ImageMagick/archive/refs/tags/$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_DEPS="libpng libjpeg-turbo zlib"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="ImageMagick"
+PKG_OPTS="--disable-shared --without-x --disable-openmp"

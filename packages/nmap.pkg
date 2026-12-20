@@ -1,0 +1,7 @@
+PKG_VERSION=7.95
+PKG_URL=https://nmap.org/dist/nmap-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_GROUP=Networking
+PKG_EXPERIMENTAL=1
+PKG_DESC="Network scanner"
+PKG_OPTS="--without-zenmap --without-ndiff --without-nping --without-liblua --without-libssh2"

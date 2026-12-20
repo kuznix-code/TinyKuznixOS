@@ -1,0 +1,9 @@
+PKG_VERSION=4.4.4
+PKG_URL=https://download.gnome.org/sources/libgweather/4.4/libgweather-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib libsoup geocode-glib json-glib"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Weather library"
+PKG_OPTS="-Dintrospection=false -Dtests=false -Denable_vala=false -Dgtk_doc=false"

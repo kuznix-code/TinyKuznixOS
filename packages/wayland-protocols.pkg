@@ -1,0 +1,9 @@
+PKG_VERSION=1.38
+PKG_URL=https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/$PKG_VERSION/downloads/wayland-protocols-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="wayland"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Wayland protocol XML"
+PKG_OPTS="-Dtests=false"

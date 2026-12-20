@@ -1,0 +1,8 @@
+PKG_VERSION=1.3.14
+PKG_URL=https://github.com/silnrsi/graphite/releases/download/$PKG_VERSION/graphite2-$PKG_VERSION.tgz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="Graphite font shaping"
+PKG_OPTS="-DBUILD_SHARED_LIBS=OFF"

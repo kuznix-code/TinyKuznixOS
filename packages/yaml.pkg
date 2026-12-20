@@ -1,0 +1,7 @@
+PKG_VERSION=0.2.5
+PKG_URL=https://github.com/yaml/libyaml/releases/download/$PKG_VERSION/yaml-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="libyaml"
+PKG_OPTS="--disable-shared"

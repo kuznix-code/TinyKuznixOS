@@ -1,0 +1,7 @@
+PKG_VERSION=1.4.0
+PKG_URL=https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="WebP codec"
+PKG_OPTS="--disable-shared"

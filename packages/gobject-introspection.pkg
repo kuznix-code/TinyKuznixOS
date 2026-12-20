@@ -1,0 +1,9 @@
+PKG_VERSION=1.82.0
+PKG_URL=https://download.gnome.org/sources/gobject-introspection/1.82/gobject-introspection-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GObject introspection"
+PKG_OPTS="-Dtests=false"

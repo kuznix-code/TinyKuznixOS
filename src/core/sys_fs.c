@@ -139,11 +139,16 @@ static void stat_synth(struct file *f, u64 *st) {
     st[9] = st[11] = st[13] = realtime_sec();
 }
 
-static s64 fstat_file(struct file *f, u64 ubuf) {
-    u64 st[18];
+/* Linux x86_64 struct stat (144 bytes) of an open file into a kernel buffer; also used by the foreign-ABI layer (abi.c) */
+void tk_stat_file(struct file *f, u64 *st) {
     if (f->ino) vfs_stat(f->ino, st);
     else stat_synth(f, st);
     if (f->ino && f->ino->kind == IK_DEVTTY) ((u32 *)st)[6] = S_IFCHR | 0620;
+}
+
+static s64 fstat_file(struct file *f, u64 ubuf) {
+    u64 st[18];
+    tk_stat_file(f, st);
     return copy_to_user(ubuf, st, 144);
 }
 

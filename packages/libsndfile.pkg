@@ -1,0 +1,8 @@
+PKG_VERSION=1.2.2
+PKG_URL=https://github.com/libsndfile/libsndfile/releases/download/$PKG_VERSION/libsndfile-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libogg libvorbis flac opus"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="Audio files"
+PKG_OPTS="--disable-shared"

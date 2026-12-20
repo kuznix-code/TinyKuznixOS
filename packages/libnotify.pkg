@@ -1,0 +1,9 @@
+PKG_VERSION=0.8.3
+PKG_URL=https://download.gnome.org/sources/libnotify/0.8/libnotify-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib gdk-pixbuf"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="Notification library"
+PKG_OPTS="-Dtests=false -Dintrospection=disabled -Dman=false -Dgtk_doc=false -Ddocbook_docs=disabled"

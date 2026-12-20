@@ -1,0 +1,8 @@
+PKG_VERSION=14.2.0
+PKG_URL=https://ftp.gnu.org/gnu/gcc/gcc-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="binutils gmp mpfr mpc isl zlib make"
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU Compiler Collection (C and C++), native, static (experimental: needs a self-hosted kernel with fork/exec of big binaries)"
+PKG_OPTS="--disable-nls --disable-multilib --disable-bootstrap --enable-languages=c,c++ --disable-libsanitizer --disable-libsanitizer --with-system-zlib --disable-shared --enable-static --prefix=/usr"

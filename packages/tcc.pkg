@@ -1,0 +1,7 @@
+PKG_VERSION=0.9.27
+PKG_URL=https://download.savannah.gnu.org/releases/tinycc/tcc-$PKG_VERSION.tar.bz2
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Tiny C compiler"
+PKG_OPTS="--config-musl"

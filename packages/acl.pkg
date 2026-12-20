@@ -1,0 +1,8 @@
+PKG_VERSION=2.3.2
+PKG_URL=https://download.savannah.nongnu.org/releases/acl/acl-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="attr"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="POSIX ACLs"
+PKG_OPTS="--disable-shared --disable-nls"

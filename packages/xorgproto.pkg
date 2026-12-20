@@ -1,0 +1,7 @@
+PKG_VERSION=2024.1
+PKG_URL=https://www.x.org/releases/individual/proto/xorgproto-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="X11 protocol headers"

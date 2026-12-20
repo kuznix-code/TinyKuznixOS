@@ -41,3 +41,8 @@ PKG_DESC="shown in menuconfig"
 Variables available in `pkg_build`: `$CC` (musl-gcc), `$CFLAGS`, `$JOBS`, `$PREFIX` (static libs), `$OUT` (image root), cwd = the source tree.
 
 3. Re-open `make menuconfig`: it appears under *Custom packages*. `packages/custom/*` is ignored by git.
+
+## beta4 additions
+165 recipes now ship in `packages/`, grouped in menuconfig: Toolchain (binutils, gmp/mpfr/mpc/isl, gcc, make, bison, flex, autotools, gdb, tcc ...), Utilities, Networking, Libraries, Languages (python3, ruby, guile, luajit ...), System (dbus, polkit, elogind, openrc ...), Graphics (wayland, mesa, libinput ...) and GNOME (gtk4, libadwaita, mutter, gjs, gnome-shell, nautilus ...).
+All new recipes are `PKG_EXPERIMENTAL=1`: their URLs and versions were not checked against the upstream servers. GCC, GDB and the GNOME stack build as recipes but cannot run on this kernel yet (fork/exec of large binaries, ptrace, DRM/KMS, Wayland, dynamic linking).
+The compiler used to build them is chosen in menuconfig -> Toolchain (gcc or clang); see `scripts/toolchain.sh`.

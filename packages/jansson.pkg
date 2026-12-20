@@ -1,0 +1,7 @@
+PKG_VERSION=2.14
+PKG_URL=https://github.com/akheron/jansson/releases/download/v$PKG_VERSION/jansson-$PKG_VERSION.tar.gz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="JSON library"
+PKG_OPTS="--disable-shared"

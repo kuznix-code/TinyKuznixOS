@@ -1,0 +1,6 @@
+PKG_VERSION=1.07.1
+PKG_URL=https://ftp.gnu.org/gnu/bc/bc-$PKG_VERSION.tar.gz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Calculator"

@@ -1,0 +1,9 @@
+PKG_VERSION=1.82.1
+PKG_URL=https://download.gnome.org/sources/gjs/1.82/gjs-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib gobject-introspection"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME JavaScript (needs SpiderMonkey 128, not packaged)"
+PKG_OPTS="-Dinstalled_tests=false -Dskip_dbus_tests=true -Dskip_gtk_tests=true"

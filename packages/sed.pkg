@@ -1,0 +1,7 @@
+PKG_VERSION=4.9
+PKG_URL=https://ftp.gnu.org/gnu/sed/sed-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU sed"
+PKG_OPTS="--disable-nls"

@@ -1,0 +1,6 @@
+PKG_VERSION=2.16.03
+PKG_URL=https://www.nasm.us/pub/nasm/releasebuilds/$PKG_VERSION/nasm-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="Netwide assembler"

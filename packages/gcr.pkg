@@ -1,0 +1,9 @@
+PKG_VERSION=4.3.0
+PKG_URL=https://download.gnome.org/sources/gcr/4.3/gcr-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="glib libsecret"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME crypto UI"
+PKG_OPTS="-Dintrospection=false -Dvapi=false -Dgtk_doc=false -Dssh_agent=false"

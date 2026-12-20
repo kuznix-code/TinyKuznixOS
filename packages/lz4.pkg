@@ -1,0 +1,10 @@
+PKG_VERSION=1.10.0
+PKG_URL=https://github.com/lz4/lz4/releases/download/v$PKG_VERSION/lz4-$PKG_VERSION.tar.gz
+PKG_TYPE=custom
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="LZ4 compression"
+pkg_build() {
+  make -j"$JOBS" CC="$CC" lib-release && make install PREFIX="$PFX" ${DEST:+DESTDIR=$DEST} BUILD_SHARED=no
+}

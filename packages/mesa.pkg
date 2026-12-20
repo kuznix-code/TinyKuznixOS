@@ -1,0 +1,9 @@
+PKG_VERSION=24.3.1
+PKG_URL=https://archive.mesa3d.org/mesa-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="libdrm expat zlib"
+PKG_GROUP=Graphics
+PKG_EXPERIMENTAL=1
+PKG_DESC="OpenGL (software rasteriser)"
+PKG_OPTS="-Dglx=disabled -Dgallium-drivers=softpipe,llvmpipe -Dvulkan-drivers= -Dplatforms= -Dllvm=disabled"

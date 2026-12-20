@@ -5,6 +5,7 @@
  * (ENOSYS, EPERM, EAFNOSUPPORT, ...). Numbers beyond the table return ENOSYS and are logged once. */
 #include "sys.h"
 #include "../net/net.h"
+#include "abi.h"
 
 int tty_getc_nb(void);
 static u8 warned[1024 / 8];
@@ -92,6 +93,13 @@ s64 tk_syscall_dispatch(struct regs *r) {
         for (int i = 0; i < 500 && hda_busy(); i++) sleep_timeout(&snd_chan, 20);
         return 0;
     }
+    case 1040: { /* abi_hint(abi): the next execve of an image with no ABI marker runs under ABI_* (0 = clear); returns -ENOSYS if not compiled in */
+        if (r->rdi >= ABI_COUNT) return -EINVAL;
+        if (r->rdi && !abi_compiled((int)r->rdi)) return -ENOSYS;
+        current->abi_hint = (u8)r->rdi;
+        return 0;
+    }
+    case 1041: return current->abi; /* abi_get(): ABI_* of the calling process */
     case 1017: return hda_present();
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);

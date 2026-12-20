@@ -1,0 +1,9 @@
+PKG_VERSION=47.1
+PKG_URL=https://download.gnome.org/sources/gnome-calculator/47/gnome-calculator-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="libadwaita"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME Calculator"
+PKG_OPTS="-Ddisable-introspection=true"

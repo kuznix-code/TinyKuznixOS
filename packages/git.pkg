@@ -1,0 +1,8 @@
+PKG_VERSION=2.47.1
+PKG_URL=https://www.kernel.org/pub/software/scm/git/git-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="zlib curl expat"
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="Git version control"
+PKG_OPTS="--without-tcltk --without-python NO_GETTEXT=1"

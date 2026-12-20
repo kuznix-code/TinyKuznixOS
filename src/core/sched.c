@@ -307,7 +307,10 @@ void tk_syscall_c(struct regs *r) {
     t->sys_nr = (int)r->rax;
     tk_in_syscall = 1;
     extern s64 tk_syscall_dispatch(struct regs *);
-    if (r->rax == 15) {
+    if (t->abi) {
+        extern s64 abi_syscall(struct regs *);
+        r->rax = (u64)abi_syscall(r); /* foreign ABI: FreeBSD/OpenBSD/NetBSD/Darwin/Windows/Zircon (src/core/abi.c) */
+    } else if (r->rax == 15) {
         sys_rt_sigreturn(r);
     } else {
         if (g_strace) kprintf("[%d] sys %llu(%llx, %llx, %llx, %llx)", t->tid, r->rax, r->rdi, r->rsi, r->rdx, r->r10);
@@ -532,6 +535,8 @@ s64 do_clone(u64 flags, u64 stack, u64 ptid, u64 ctid, u64 tls, struct regs *r) 
     c->uid = p->uid; c->gid = p->gid; c->euid = p->euid; c->egid = p->egid; c->suid = p->suid; c->sgid = p->sgid;
     c->nice = p->nice;
     c->rlim_nofile = p->rlim_nofile;
+    c->abi = p->abi;
+    memcpy(c->abi_a, p->abi_a, sizeof c->abi_a);
     c->start_ms = uptime_ms();
     memcpy(c->comm, p->comm, sizeof c->comm);
     memcpy(c->exe, p->exe, sizeof c->exe);
@@ -737,9 +742,14 @@ int do_execve(const char *path, int argc, char **argv, int envc, char **envp, st
     fx_init(t->fx);
     fx_restore(t->fx);
     vfork_release(t);
+    t->abi = (u8)ei.abi;
+    t->abi_hint = 0;
+    memcpy(t->abi_a, ei.abi_a, sizeof t->abi_a);
     memset(r, 0, sizeof *r);
     r->rcx = ei.entry;
     r->rsp = ei.sp;
+    r->rdi = ei.rdi;
+    r->rsi = ei.rsi;
     r->r11 = 0x202;
     return 0;
 }

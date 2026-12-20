@@ -1,0 +1,7 @@
+PKG_VERSION=1.64.0
+PKG_URL=https://github.com/nghttp2/nghttp2/releases/download/v$PKG_VERSION/nghttp2-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="HTTP/2 library"
+PKG_OPTS="--disable-shared --enable-lib-only"

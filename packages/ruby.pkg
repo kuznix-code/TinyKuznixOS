@@ -1,0 +1,8 @@
+PKG_VERSION=3.3.6
+PKG_URL=https://cache.ruby-lang.org/pub/ruby/3.3/ruby-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_DEPS="zlib libffi"
+PKG_GROUP=Languages
+PKG_EXPERIMENTAL=1
+PKG_DESC="Ruby (static)"
+PKG_OPTS="--disable-shared --disable-install-doc --with-static-linked-ext"

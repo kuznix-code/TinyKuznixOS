@@ -1,0 +1,8 @@
+PKG_VERSION=1.1.42
+PKG_URL=https://download.gnome.org/sources/libxslt/1.1/libxslt-$PKG_VERSION.tar.xz
+PKG_KIND=lib
+PKG_DEPS="libxml2"
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="XSLT library"
+PKG_OPTS="--disable-shared --without-python --without-crypto"

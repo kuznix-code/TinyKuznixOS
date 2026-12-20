@@ -1,0 +1,7 @@
+PKG_VERSION=1.13
+PKG_URL=https://ftp.gnu.org/gnu/gzip/gzip-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU gzip"
+PKG_OPTS="--disable-nls"

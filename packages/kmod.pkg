@@ -1,0 +1,7 @@
+PKG_VERSION=33
+PKG_URL=https://www.kernel.org/pub/linux/utils/kernel/kmod/kmod-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="Module tools (this kernel has no modules)"
+PKG_OPTS="--disable-shared --without-openssl --without-zlib"

@@ -1,0 +1,9 @@
+PKG_VERSION=47.1
+PKG_URL=https://download.gnome.org/sources/nautilus/47/nautilus-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="gtk4 libadwaita gnome-desktop libxml2"
+PKG_GROUP=GNOME
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNOME Files"
+PKG_OPTS="-Dtests=none -Ddocs=false -Dintrospection=false"

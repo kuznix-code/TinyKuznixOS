@@ -40,7 +40,19 @@ typedef long long s64;
 #ifndef CONFIG_DESK_BFDI_THEME
 #define CONFIG_DESK_BFDI_THEME 1
 #endif
-#define TK_VERSION "0.2.0.beta3"
+#ifndef CONFIG_ABI_BSD
+#define CONFIG_ABI_BSD 1 /* FreeBSD / OpenBSD / NetBSD syscall ABIs (src/core/abi.c) */
+#endif
+#ifndef CONFIG_ABI_DARWIN
+#define CONFIG_ABI_DARWIN 1 /* Darwin (macOS) BSD + Mach trap ABI, Mach-O loader */
+#endif
+#ifndef CONFIG_ABI_WINDOWS
+#define CONFIG_ABI_WINDOWS 1 /* Windows NT services + a Win32 import shim, PE loader (src/core/abi_win.c) */
+#endif
+#ifndef CONFIG_ABI_ZIRCON
+#define CONFIG_ABI_ZIRCON 1 /* Zircon (Fuchsia) syscalls, TinyKuznixOS numbering */
+#endif
+#define TK_VERSION "0.2.0.beta4"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -633,6 +645,9 @@ struct task {
     struct task *vfork_parent;
     int vfork_wait;
     u64 rlim_nofile;
+    u8 abi;           /* ABI_* personality: which syscall ABI this process speaks (src/core/abi.h); 0 = Linux */
+    u8 abi_hint;      /* ABI_* requested for the next execve of a binary without an ABI marker (tkabi, syscall 1040) */
+    u64 abi_a[8];     /* per-ABI scratch: windows = command line, image base, heap, last error */
     u8 fx[TK_FXSZ] __attribute__((aligned(64))); /* XSAVE area (x87+SSE+AVX), or FXSAVE format without XSAVE */
 };
 #define TF_AUTOREAP 1
@@ -687,6 +702,9 @@ struct exec_info {
     struct mm *mm;
     u64 entry, sp;
     char exe[160];
+    int abi;          /* ABI_* of the loaded program */
+    u64 abi_a[8];     /* initial task->abi_a */
+    u64 rdi, rsi;     /* initial argument registers (zircon: bootstrap handle, vDSO base) */
 };
 void tk_iret_user(struct exc_regs *r); /* resume user mode from a full exception-style frame */
 int elf_load(const char *path, int argc, char **argv, int envc, char **envp, struct exec_info *out, int depth);

@@ -1,0 +1,6 @@
+PKG_VERSION=2.3.0
+PKG_URL=https://distfiles.ariadne.space/pkgconf/pkgconf-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="pkg-config implementation"

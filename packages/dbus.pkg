@@ -1,0 +1,9 @@
+PKG_VERSION=1.14.10
+PKG_URL=https://dbus.freedesktop.org/releases/dbus/dbus-$PKG_VERSION.tar.xz
+PKG_TYPE=meson
+PKG_KIND=lib
+PKG_DEPS="expat"
+PKG_GROUP=System
+PKG_EXPERIMENTAL=1
+PKG_DESC="D-Bus message bus"
+PKG_OPTS="-Dsystemd=disabled -Dx11_autolaunch=disabled -Ddoxygen_docs=disabled -Dxml_docs=disabled"

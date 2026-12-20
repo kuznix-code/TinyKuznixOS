@@ -1,0 +1,7 @@
+PKG_VERSION=2.5
+PKG_URL=https://ftp.gnu.org/gnu/inetutils/inetutils-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Utilities
+PKG_EXPERIMENTAL=1
+PKG_DESC="ping, telnet, ftp, hostname"
+PKG_OPTS="--disable-nls"

@@ -1,0 +1,7 @@
+PKG_VERSION=2.43.1
+PKG_URL=https://ftp.gnu.org/gnu/binutils/binutils-$PKG_VERSION.tar.xz
+PKG_KIND=app
+PKG_GROUP=Toolchain
+PKG_EXPERIMENTAL=1
+PKG_DESC="GNU assembler, linker and binary tools"
+PKG_OPTS="--disable-nls --disable-gprofng --disable-werror --disable-shared --enable-static"

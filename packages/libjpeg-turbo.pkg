@@ -1,0 +1,8 @@
+PKG_VERSION=3.0.4
+PKG_URL=https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$PKG_VERSION/libjpeg-turbo-$PKG_VERSION.tar.gz
+PKG_TYPE=cmake
+PKG_KIND=lib
+PKG_GROUP=Libraries
+PKG_EXPERIMENTAL=1
+PKG_DESC="JPEG codec"
+PKG_OPTS="-DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF"
