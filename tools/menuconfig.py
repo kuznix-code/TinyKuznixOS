@@ -71,10 +71,6 @@ TREE = [
    S('PACKS', '', 'Optional Alpine packages offered by the installer', 'Space separated, e.g. "nano fastfetch"; downloaded at build time.'),
    B('FIRMWARE', True, 'Firmware loader (/lib/firmware)', 'Lets drivers load binary firmware from the root filesystem (docs/FIRMWARE.md).'),
    S('FIRMWARE_FILES', '', 'Firmware files to bundle', 'Space separated paths below FWDIR (default /lib/firmware), e.g. "rtlwifi/rtl8821cufw.bin".', 'FIRMWARE')),
- M('Toolchain (for `make build-deps`)',
-   S('DEPS_COMPILER', 'clang', 'Compiler used to build musl and the dependencies: gcc or clang',
-     'gcc   = [target]-gcc (e.g. x86_64-pc-linux-gnu-gcc, else plain gcc when it targets this machine)\nclang = clang --target=[target]\nEither way musl stays the C library (scripts/toolchain.sh). The DEPS_CC environment variable overrides this.'),
-   S('DEPS_TARGET', '', 'Target triple override', 'Empty = [arch]-pc-linux-gnu for the build architecture (x86_64-pc-linux-gnu, aarch64-pc-linux-gnu, i686-pc-linux-gnu).')),
  M('Foreign syscall ABIs',
    B('ABI_BSD', True, 'FreeBSD / OpenBSD / NetBSD static binaries', 'Detected from ELF OSABI / PT_NOTE; see docs/ABI.md.'),
    B('ABI_DARWIN', True, 'Darwin (macOS) static Mach-O binaries (BSD + Mach traps)', 'Freestanding x86_64 Mach-O only: no dyld.'),
@@ -266,8 +262,6 @@ def check(v):
     for n, e in OPTS.items():
         if e[0] == 'bool' and v[n] and e[5] and e[5] != 'MODE_DESKTOP' and not v[e[5]]:  # desktop options are simply inert in server builds
             print('CONFIG_%s is enabled but needs CONFIG_%s' % (n, e[5])); bad = 1
-    if v.get('DEPS_COMPILER') not in ('gcc', 'clang'):
-        print('CONFIG_DEPS_COMPILER must be "gcc" or "clang"'); bad = 1
     return bad
 
 if __name__ == '__main__':

@@ -131,7 +131,7 @@ See docs/ROADMAP.md. License: MIT (font data derived from DejaVu Sans Mono, Bits
 
 ## 0.2.0.beta4 highlights
 
-Foreign syscall ABIs (Windows, Darwin, Zircon, FreeBSD, OpenBSD, NetBSD; static binaries, see docs/ABI.md), GCC-or-clang selection for building dependencies (`make menuconfig` -> Toolchain), and 135 more package recipes including the GCC stack and GNOME shell (experimental). See docs/RELEASE-0.2.0.beta4.md.
+Foreign syscall ABIs (Windows, Darwin, Zircon, FreeBSD, OpenBSD, NetBSD; static binaries, see docs/ABI.md), 135 more package recipes including the GCC stack and GNOME shell (experimental). See docs/RELEASE-0.2.0.beta4.md.
 
 ## 0.2.0.beta3 highlights
 * `tkinstall --update` / `tkupdate` supports **https** (OpenSSL, certificate and host name always verified, CA bundle in `/etc/ssl/certs`).
