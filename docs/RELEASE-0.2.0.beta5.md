@@ -10,7 +10,7 @@
 - **LLVM / clang** 22, 21, 20, 18-9 as `llvm-N` / `clang-N`, next to the default LLVM 19.
 - **Desktops:** `kde5`, `kde4`, `gnome2`, `mate`, `cinnamon-desktop-full`, `xfce3`, `xfce-4-4`.
 - **Distrobox**, plus more developer tools and applications.
-- **15 Python-generated wallpapers** (`py-*.jpg`, `tools/genwall.py`); `bfdi-tpot-cast` is renamed to `ii-cast-win11`.
+- **15 Python-generated wallpapers** (`py-*.jpg`, `tools/genwall.py`); `bfdi-tpot-cast` is renamed to `bfdi-classic-2` and `bfdi-objects` to `ii-cast-win11`.
 - Recipes above are written by `tools/genrecipes.py`.
 
 ## Fixed
