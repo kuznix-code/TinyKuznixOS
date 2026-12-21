@@ -15,6 +15,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #include "third_party/stb_image.h"
+#include "themes_gen.h"
 #define DIR_ "/usr/share/wallpapers"
 #define DEFAULT_WALL "kuznix-banner"
 #define WIN11_WALL "win11-bloom"
@@ -53,11 +54,14 @@ static const struct { const char *name; int id; const char *wall; } THEMES[] = {
     {"win11", 0, "win11-bloom"}, {"default", 0, "win11-bloom"}, {"bfdi", 1, "bfdi-tpot"}, {"classic", 2, "kuznix-banner"},
     {"win11dark", 3, "win11-dark"}, {"win10", 4, "win10-hero"}, {"win7", 5, "windows7"}, {"winxp", 6, "winxp-bliss"},
     {"tkos01", 7, "kuznix-banner"}, {"0.1.x", 7, "kuznix-banner"},
+#define X(id, n, wall, name, desc) {id, n, wall},
+    GEN_THEMES(X)
+#undef X
 };
 static int theme_idx(const char *t) { for (unsigned i = 0; i < sizeof THEMES / sizeof *THEMES; i++) if (!strcmp(THEMES[i].name, t)) return (int)i; return -1; }
 static int set_theme(const char *t) {
     int i = theme_idx(t);
-    if (i < 0) { fprintf(stderr, "tkwall: theme must be win11, win11dark, win10, win7, winxp, bfdi, classic or tkos01\n"); return 1; }
+    if (i < 0) { fprintf(stderr, "tkwall: unknown theme '%s' (try: tkwall themes)\n", t); return 1; }
     return syscall(1010, (long)THEMES[i].id) ? 1 : 0;
 }
 /* /etc/tkwall.conf keeps the choice across reboots */
@@ -84,7 +88,11 @@ int main(int argc, char **argv) {
     char **v; int n = list(&v);
     if (!strcmp(c, "list")) { for (int i = 0; i < n; i++) puts(v[i]); return 0; }
     if (!strcmp(c, "set") && argc > 2) { int r = set_wall(argv[2]); if (!r) save_conf("wallpaper", argv[2]); return r; }
-    if (!strcmp(c, "themes")) { puts("win11\nwin11dark\nwin10\nwin7\nwinxp\nbfdi\nclassic\ntkos01"); return 0; }
+    if (!strcmp(c, "themes")) {
+        for (unsigned i = 0; i < sizeof THEMES / sizeof *THEMES; i++)
+            if (strcmp(THEMES[i].name, "default") && strcmp(THEMES[i].name, "0.1.x")) puts(THEMES[i].name);
+        return 0;
+    }
     if (!strcmp(c, "none")) return syscall(1009, 0L, 0L, (void *)0) ? 1 : 0;
     if (!strcmp(c, "theme") && argc > 2) {
         if (set_theme(argv[2])) return 1;

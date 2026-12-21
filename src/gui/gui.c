@@ -67,8 +67,7 @@ static int gui_on, gui_hold, win_vis = 1, menu_open;
  * layout: 0 = centred start button, bar at the bottom (Windows 11, other themes) / 1 = start button at the left (Windows 10/7/XP) /
  *         2 = bar at the TOP with the version at the left and uptime + RAM at the right (0.1.x).  style: 0 logo, 1 Win7 orb, 2 XP "start" button. */
 struct theme { u32 desk, bar, bar_txt, bar_dim, title, title_txt, frame, menu, menu_txt, menu_hi, accent; u8 layout, style; };
-#define NTHEMES 8
-static const struct theme themes[NTHEMES] = {
+static const struct theme themes[] = {
     {0x2b6cb0, 0xe9edf3, 0x1b1b1b, 0x585858, 0xf3f3f3, 0x1b1b1b, 0xbfc5cc, 0xf6f8fb, 0x1b1b1b, 0xdce7f5, 0x0067c0, 0, 0},
     {0x4fc3f7, 0x1565c0, 0xffffff, 0xcfe8ff, 0xfb8c00, 0xffffff, 0x0a141c, 0xfff3e0, 0x202020, 0xffcc80, 0xfb8c00, 0, 0},
     {0x1d3b53, 0x0f1d29, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x2e6f9e, 0, 0},
@@ -77,7 +76,9 @@ static const struct theme themes[NTHEMES] = {
     {0x2f6ea5, 0x3a6ea5, 0xffffff, 0xd0e0f4, 0xbcd4ee, 0x000000, 0x2a4d7a, 0xd9e6f5, 0x1b1b1b, 0x9fc3e8, 0x3a9ad9, 1, 1},
     {0x3a6ea5, 0x245edb, 0xffffff, 0xcfe0ff, 0x0a58d8, 0xffffff, 0x0831d9, 0xffffff, 0x000000, 0x316ac5, 0x3c9a3c, 1, 2},
     {0x14202c, 0x202830, 0xffffff, 0xa8c8e0, 0x2e6f9e, 0xffffff, 0x0a141c, 0x16283a, 0xe8f0f6, 0x2e6f9e, 0x4fc3f7, 2, 0},
+#include "themes_gen.h"
 };
+#define NTHEMES ((int)(sizeof themes / sizeof *themes))
 static int theme;
 #define TH (themes[theme])
 static void place_window(int nx, int ny);

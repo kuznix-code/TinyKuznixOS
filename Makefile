@@ -89,7 +89,7 @@ $(OUT)/profile.stamp: FORCE
 	@mkdir -p $(OUT); echo "$(PROFILE)" | cmp -s - $@ || echo "$(PROFILE)" > $@
 FORCE:
 
-$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/core/abi.h src/core/abi_tables.h src/net/net.h $(OUT)/mode.stamp
+$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/core/abi.h src/core/abi_tables.h src/net/net.h src/gui/themes_gen.h $(OUT)/mode.stamp
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 
@@ -102,6 +102,8 @@ $(OUT)/tkbios.exe: $(KOBJ) $(BIOSOBJ)
 
 $(OUT)/tkkernel.bin: $(OUT)/tkbios.exe tools/pe2mb2.py
 	python3 tools/pe2mb2.py $< $@
+
+$(OUT)/root/bin/tkwall $(OUT)/root/bin/tksettings: userland/themes_gen.h
 
 # tkinstall/tkupdate: https needs the static OpenSSL from build-deps (HAVE_TLS); without it only http works
 TLSLIBS := $(wildcard $(DEPSDIR)/prefix/lib/libssl.a)
