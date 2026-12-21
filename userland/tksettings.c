@@ -13,7 +13,7 @@
 #define TH 58
 #define PW 280
 #define PH 158
-#define MAXWALL 32
+#define MAXWALL 64
 #define SIDE 140
 static gwin g;
 static int tab, mx_, my_, hover = -1, sel_wall = -1, page, keep_wall;

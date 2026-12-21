@@ -50,11 +50,14 @@ def load_raw():
     except OSError: pass
     return v
 
+def pkg_opt(name):
+    return 'PKG_' + name.upper().replace('-', '_').replace('.', '_')
+
 def pkg_menu():
     groups = {}
     for name, path, cust in pkg_recipes():
         m = pkg_meta(path)
-        opt = 'PKG_' + name.upper().replace('-', '_')
+        opt = pkg_opt(name)
         desc = m.get('PKG_DESC', '')
         title = '%s %s%s%s' % (name, m.get('PKG_VERSION', ''), ' (experimental)' if m.get('PKG_EXPERIMENTAL') else '', ' [custom]' if cust else '')
         hlp = '%s\nRecipe: %s%s\nBuilt by `make build-deps` (scripts/pkg.sh); not part of the default image.' % (
@@ -270,7 +273,7 @@ if __name__ == '__main__':
         for n, e in OPTS.items(): print('CONFIG_%s  %s' % (n, e[3]))
         sys.exit(0)
     if '--pkgs' in sys.argv:       # enabled packages, one line (used by build-deps.sh)
-        print(' '.join(n for n, p, c in pkg_recipes() if v.get('PKG_' + n.upper().replace('-', '_'))))
+        print(' '.join(n for n, p, c in pkg_recipes() if v.get(pkg_opt(n))))
         sys.exit(0)
     if '--pkg-custom' in sys.argv:  # recipe files outside packages/ (CONFIG_PKG_CUSTOM)
         print(' '.join(p for n, p, c in pkg_recipes() if os.path.dirname(os.path.abspath(p)) not in (os.path.abspath(os.path.join(ROOT, 'packages')), os.path.abspath(os.path.join(ROOT, 'packages/custom')))))

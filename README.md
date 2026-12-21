@@ -1,4 +1,4 @@
-# TinyKuznixOS 0.2.0.beta4
+# TinyKuznixOS 0.2.0.beta5
 
 A very small, **non-Linux** x86_64 kernel (**UEFI and legacy BIOS**) written in C that implements the **Linux syscall ABI**, so unmodified
 Linux/musl programs run on it (static, PIE and dynamically linked via `ld-musl`). Boots from a USB stick or ISO,
@@ -115,7 +115,7 @@ and the installed system's root is RAM-only: files you create are lost at reboot
   Drivers: **virtio-net** (legacy/transitional, QEMU default for `-nic user,model=virtio-net-pci`) and **Intel e1000/e1000e**
   (QEMU's default NIC, VirtualBox, VMware). `tkbox` ships `ifconfig ping nslookup wget nc`. QEMU: `qemu-system-x86_64 ... -nic user`.
   Limitations: IPv4 only, no IP fragmentation, no TLS in `wget`, no Wi-Fi, no real-hardware NIC drivers beyond e1000-class, modern-only (non-transitional) virtio.
-* **Kernel identity**: `uname` reports `TinyKuznixOS 0.2.0.beta4` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
+* **Kernel identity**: `uname` reports `TinyKuznixOS 0.2.0.beta5` (not Linux). Programs that insist on `uname -s == Linux` need a shim.
 
 Boot config `/etc/tk.conf`: `mode=server|desktop`, `init=/sbin/tkinit`, `strace=1`.
 Build knobs: `MODE=server|desktop`, `ROOTFS=dir` (Alpine), `PACKS="nano fastfetch"` (optional packages for the installer), `make update`.
@@ -128,6 +128,10 @@ See docs/ROADMAP.md. License: MIT (font data derived from DejaVu Sans Mono, Bits
 ## Build configuration
 
 `make menuconfig` (curses; `make defconfig` for defaults) writes `.config`: desktop/server mode, drivers (I2C-HID touchpad, xHCI USB, disk, e1000, virtio-net), desktop wallpapers/BFDI theme, Alpine packages. Unset options stay enabled.
+
+## 0.2.0.beta5 highlights
+
+More cross toolchains (GCC, clang targets, Android), many GCC and LLVM versions, KDE 4/5, GNOME 2, MATE, Cinnamon, XFCE 3 and 4.4 recipes, distrobox, 15 generated wallpapers. All new recipes are experimental and unbuilt. See docs/RELEASE-0.2.0.beta5.md.
 
 ## 0.2.0.beta4 highlights
 

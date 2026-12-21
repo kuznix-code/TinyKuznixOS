@@ -74,3 +74,6 @@ Group **AI tools**: `opencode` (anomalyco/opencode, v2.2.7 was the newest releas
 Uncertain bits: the ArtCraft repo/build, which project "opencode-extra" means (I picked crueber/opencode-extras), and the claude-desktop-extra layout are guesses, and the install steps are stubs. None of these can run on this kernel (Electron/GUI/dynamic linking; Darling needs a Mach kernel module).
 
 `fla2anim` (kuznix-code/fla2anim v0.1.2, pure Python + Pillow) and `anicraft` (storytold/anicraft, Rust, early alpha) are in group ArtCraft. fla2anim's recipe follows its pyproject; anicraft's repo was not inspected, so its `cargo install` line is a guess and it builds from `main`. Neither has been built here.
+
+## beta5 additions
+`tools/genrecipes.py` writes the toolchain, compiler-version, classic-desktop and tool recipes (re-run it after editing its tables; hand-written recipes are never overwritten). See `docs/RELEASE-0.2.0.beta5.md` for the list and limits.

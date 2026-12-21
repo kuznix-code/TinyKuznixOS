@@ -23,7 +23,7 @@ pkg_load() { # NAME: (re)load a recipe into the current shell
   PKG_KIND=lib; PKG_TYPE=autotools
   f=$(pkg_file "$1") || { echo "build-deps: no recipe for package '$1' (looked in $PKGDIRS)" >&2; return 1; }
   . "$f"
-  u=$(echo "$1" | tr 'a-z-' 'A-Z_')
+  u=$(echo "$1" | tr 'a-z.-' 'A-Z__')
   eval "nv=\${${u}_VERSION:-}"
   [ -z "$nv" ] || { PKG_URL=${PKG_URL//$PKG_VERSION/$nv}; PKG_VERSION=$nv; }
   eval "ov=\${${u}_URL:-}"; [ -z "$ov" ] || PKG_URL=$ov
