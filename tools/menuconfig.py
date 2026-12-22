@@ -63,7 +63,12 @@ def pkg_menu():
         hlp = '%s\nRecipe: %s%s\nBuilt by `make build-deps` (scripts/pkg.sh); not part of the default image.' % (
               desc, os.path.relpath(path, ROOT), ('\nBuilds first: ' + m['PKG_DEPS']) if m.get('PKG_DEPS') else '')
         groups.setdefault('Custom packages' if cust else m.get('PKG_GROUP', 'Other'), []).append(B(opt, False, title, hlp))
-    kids = [M(g, *groups[g]) for g in sorted(groups, key=lambda g: (g == 'Custom packages', g))]
+    def split(items):   # long groups become alphabetical submenus
+        if len(items) <= 60: return items
+        parts = [items[i:i + 50] for i in range(0, len(items), 50)]
+        first = lambda b: b[3].split()[0]
+        return [M('%s ... %s' % (first(p[0]), first(p[-1])), *p) for p in parts]
+    kids = [M(g, *split(groups[g])) for g in sorted(groups, key=lambda g: (g == 'Custom packages', g))]
     kids.append(S('PKG_CUSTOM', '', 'Extra recipe files/directories', 'Space separated .pkg files or directories with .pkg files (your own packages, see docs/PACKAGES.md). Re-open menuconfig to see them listed.'))
     return M('Packages (optional, not built by default)', *kids)
 
