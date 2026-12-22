@@ -36,9 +36,15 @@ if [ ! -x "$PREFIX/bin/musl-gcc" ]; then
  (cd "$SRC/musl" &&
    CC=gcc CFLAGS="-O2 -march=x86-64 -mtune=generic" ./configure --prefix="$PREFIX" --disable-shared >/dev/null &&
    make -j"$(nproc)" >/dev/null && make install >/dev/null)
-  # kernel headers for programs that include <linux/...> (same trick as Debian's musl-tools)
-  for d in linux asm-generic mtd; do [ -e "$PREFIX/include/$d" ] || ln -s /usr/include/$d "$PREFIX/include/$d"; done
-  [ -e "$PREFIX/include/asm" ] || ln -s /usr/include/x86_64-linux-gnu/asm "$PREFIX/include/asm"
   rm -rf "$SRC"
 fi
+# kernel headers for programs that include <linux/...> (same trick as Debian's musl-tools). Runs on every call, so a prefix with a
+# dangling link is repaired. asm/ is in a multiarch directory on Debian/Ubuntu and in /usr/include/asm on Arch, Fedora, Alpine...
+HDR=${HOST_INCLUDE:-/usr/include}
+ASM=$HDR/asm
+[ -f "$ASM/types.h" ] || ASM=$HDR/$(gcc -print-multiarch 2>/dev/null)/asm
+[ -f "$ASM/types.h" ] || ASM=$HDR/x86_64-linux-gnu/asm
+[ -f "$ASM/types.h" ] || { echo "build-musl: kernel headers not found (asm/types.h); install linux-api-headers / linux-libc-dev / kernel-headers" >&2; exit 1; }
+for d in linux asm-generic mtd; do [ ! -d "$HDR/$d" ] || ln -sfn "$HDR/$d" "$PREFIX/include/$d"; done
+ln -sfn "$ASM" "$PREFIX/include/asm"
 echo "$PREFIX/bin/musl-gcc"
