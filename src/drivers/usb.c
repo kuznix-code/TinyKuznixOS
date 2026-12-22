@@ -519,6 +519,67 @@ static void un_deferred(void) {
 }
 #endif
 
+/* ---------------- Realtek RTL8821CU / RTL8811CU Wi-Fi: stage 1 (docs/WIFI.md) ----------------
+ * Detects the adapter, switches "driver CD" (ZeroCD) sticks into Wi-Fi mode and reads the chip ID registers.
+ * There is no radio or 802.11 code yet, so no network interface is created. */
+static struct { int state, port; u16 vid, pid; u32 cfg1, cfg2; } wf; /* state: 0 none, 1 adapter found, 2 CD mode eject sent */
+static int rtw_id(u16 vid, u16 pid) {
+    static const u16 rtk[] = {0xb82b, 0xb820, 0xc821, 0xc820, 0xc82a, 0xc82b, 0xc811, 0x8811, 0x2006};
+    if (vid == 0x2001 && pid == 0x331d) return 1;    /* D-Link DWA-171C */
+    if (vid != 0x0bda) return 0;
+    for (unsigned i = 0; i < sizeof rtk / sizeof *rtk; i++) if (rtk[i] == pid) return 1;
+    return 0;
+}
+static u32 rtw_read32(struct udev *d, u16 reg) {
+    memset(ctlbuf, 0, 4);
+    if (ctl(d, 0xC0, 0x05, reg, 0, 4, 1)) return 0xFFFFFFFF;
+    return (u32)ctlbuf[0] | (u32)ctlbuf[1] << 8 | (u32)ctlbuf[2] << 16 | (u32)ctlbuf[3] << 24;
+}
+/* the stick shows up as a CD-ROM with the Windows driver on it: SCSI "start stop unit, eject" makes it re-appear as Wi-Fi */
+static int rtw_eject(struct udev *d, const u8 *cfg, int total, int cfgval, int port) {
+    int ep = 0, mps = 0;
+    for (int i = 0; i + 7 <= total && cfg[i]; i += cfg[i])
+        if (cfg[i + 1] == 5 && !(cfg[i + 2] & 0x80) && (cfg[i + 3] & 3) == 2) { ep = cfg[i + 2] & 15; mps = (cfg[i + 4] | cfg[i + 5] << 8) & 0x7FF; break; }
+    if (!ep) return -1;
+    static struct ring out;
+    ring_init(&out);
+    int dci = ep * 2;
+    u32 *ic = d->inctx;
+    for (int k = 0; k < PAGE_SZ / 4; k++) ic[k] = 0;
+    ic[1] = 1u | (1u << dci);
+    fill_ep(ic + (dci + 1) * ctxsz / 4, 2, mps, 0, pa((void *)out.trb), mps);
+    ic[ctxsz / 4 + 0] = ((u32)d->speed << 20) | ((u32)dci << 27);
+    ic[ctxsz / 4 + 1] = (u32)port << 16;
+    if (command((u32)pa(ic), (u32)(pa(ic) >> 32), 0, (12u << 10) | ((u32)d->slot << 24), NULL)) return -1;
+    ctl(d, 0x00, 9, (u16)cfgval, 0, 0, 0);
+    static const u8 cbw[31] = {'U', 'S', 'B', 'C', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0x1B, 0, 0, 0, 2, 0};
+    memcpy(ctlbuf, cbw, sizeof cbw);
+    u64 a = ring_push(&out, (u32)pa(ctlbuf), (u32)(pa(ctlbuf) >> 32), sizeof cbw, (1u << 10) | (1u << 5));
+    db[d->slot] = (u32)dci;
+    u32 code = 0, c = 0;
+    return (event_wait(a, 0, &code, &c, 1000000) || code != 1) ? -1 : 0;
+}
+static int rtw_try(struct udev *d, u16 vid, u16 pid, const u8 *cfg, int total, int cfgval, int port) {
+    if (vid == 0x0bda && pid == 0x1a2b) {
+        if (rtw_eject(d, cfg, total, cfgval, port)) { kprintf("wifi: port %d: could not leave CD mode\n", port); return 0; }
+        wf.state = 2; wf.vid = vid; wf.pid = pid; wf.port = port;
+        boot_ok("Wi-Fi: port %d: Realtek adapter in CD mode, eject sent", port);
+    } else if (rtw_id(vid, pid)) {
+        wf.state = 1; wf.vid = vid; wf.pid = pid; wf.port = port;
+        wf.cfg1 = rtw_read32(d, 0x00F0); wf.cfg2 = rtw_read32(d, 0x00FC);
+        boot_ok("Wi-Fi: port %d: RTL8821CU/8811CU %04x:%04x (SYS_CFG %08x %08x) - radio not supported yet", port, vid, pid, wf.cfg1, wf.cfg2);
+    } else return 0;
+    port_dev[port] = (int)(d - devs) + 1;
+    return 1;
+}
+/* one line of text for `tkwifi` */
+int wifi_status(char *out, int n) {
+    if (wf.state == 1) ksnprintf(out, n, "adapter %04x:%04x on USB port %d, chip registers %08x %08x", wf.vid, wf.pid, wf.port, wf.cfg1, wf.cfg2);
+    else if (wf.state == 2) ksnprintf(out, n, "adapter was in CD mode on USB port %d; eject sent (re-plug it if it does not re-appear)", wf.port);
+    else ksnprintf(out, n, "no RTL8821CU/8811CU adapter found");
+    return wf.state;
+}
+
 static void enumerate(int port) {
     u32 sc = rd32(op, 0x400 + 0x10 * (port - 1));
     if (!(sc & 1)) return;
@@ -563,6 +624,9 @@ static void enumerate(int port) {
             command((u32)pa(ic), (u32)(pa(ic) >> 32), 0, (13u << 10) | (slot << 24), NULL);
         }
     }
+    /* vendor/product id (for drivers that match on it) */
+    u16 vid = 0, pid = 0;
+    if (ctl(d, 0x80, 6, 0x0100, 0, 18, 1) == 0) { vid = (u16)(ctlbuf[8] | ctlbuf[9] << 8); pid = (u16)(ctlbuf[10] | ctlbuf[11] << 8); }
     /* configuration descriptor */
     if (ctl(d, 0x80, 6, 0x0200, 0, 9, 1)) { kprintf("usb: port %d: no config descriptor\n", port); return; }
     int total = ctlbuf[2] | (ctlbuf[3] << 8), cfgval = ctlbuf[5];
@@ -570,6 +634,7 @@ static void enumerate(int port) {
     if (ctl(d, 0x80, 6, 0x0200, 0, (u16)total, 1)) return;
     u8 cfg[1024];
     for (int i = 0; i < total; i++) cfg[i] = ctlbuf[i];
+    if (rtw_try(d, vid, pid, cfg, total, cfgval, port)) return;
 #if CONFIG_DRV_USB_NET
     if (un_try(d, cfg, total, cfgval, port)) return;
 #endif
@@ -647,6 +712,7 @@ static void disconnect(int port) {
     struct udev *d = &devs[di];
     if (!d->used) return;
     d->used = 0;
+    if (wf.state && wf.port == port) wf.state = 0;
 #if CONFIG_DRV_USB_NET
     un_gone(d);
 #endif

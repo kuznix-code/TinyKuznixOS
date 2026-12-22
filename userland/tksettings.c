@@ -148,6 +148,7 @@ static void draw(void) {
         gw_text(&g, cx, 190, "Mute at boot: set sound=0 in /etc/tkinit.conf", C_DIM);
     } else if (tab == 3) {
         gw_button(&g, cx, 48, 150, 28, "Refresh", hover == 20, C_BTN);
+        gw_button(&g, cx + 320, 48, 150, 28, "Wi-Fi status", hover == 22, C_BTN);
         gw_button(&g, cx + 160, 48, 150, 28, "Renew DHCP", hover == 21, C_BTN);
         if (out_set) text_block(cx, 92, out, 16, C_TXT); else gw_text(&g, cx, 92, "Press Refresh to show the network interfaces.", C_DIM);
     } else if (tab == 4) {
@@ -184,6 +185,7 @@ static int hit(int x, int y) {
     } else if (tab == 3) {
         if (gw_in(x, y, cx, 48, 150, 28)) return 20;
         if (gw_in(x, y, cx + 160, 48, 150, 28)) return 21;
+        if (gw_in(x, y, cx + 320, 48, 150, 28)) return 22;
     } else if (tab == 4) {
         if (gw_in(x, y, cx, 48, 190, 28)) return 30;
         if (gw_in(x, y, cx, g.h - 48, 190, 30)) return 31;
@@ -207,6 +209,7 @@ static void act(int h) {
     else if (h == 11) gw_spawn("tkplay /usr/share/sounds/shutdown.wav");
     else if (h == 20) run_capture((char *[]){"tkbox", "ifconfig", NULL});
     else if (h == 21) run_capture((char *[]){"tkbox", "dhcp", NULL});
+    else if (h == 22) run_capture((char *[]){"tkwifi", "status", NULL});
     else if (h == 30) run_capture((char *[]){"tkupdate", "--check", NULL});
     else if (h == 31) gw_spawn("tkupdate --yes > /tmp/tkupdate.log 2>&1");
 }

@@ -324,6 +324,7 @@ void input_poll(void);
 int input_has_ps2(void);
 void usb_init(void);
 void usb_poll(void);
+int wifi_status(char *out, int n);
 void pci_init(void);
 void net_init(void);
 void net_poll(void);
