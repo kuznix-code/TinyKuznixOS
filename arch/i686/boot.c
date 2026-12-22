@@ -146,7 +146,7 @@ static void power_off(void) {
 void kmain(u32 magic, struct mbi *mbi) {
     serial_init();
     for (int i = 0; i < 80 * 25; i++) vga[i] = 0x0720;
-    puts_("\nTinyKuznixOS 0.2.0.beta4 - i686 boot path (initial, server)\n");
+    puts_("\nTinyKuznixOS 0.2.0.beta5 - i686 boot path (initial, server)\n");
     if (magic != 0x2BADB002) { puts_("[ FAIL ] not booted by a multiboot loader\n"); power_off(); }
     gdt_init(); idt_init();
     ok("CPU: flat GDT + IDT (exceptions, IRQs, int 0x80)");

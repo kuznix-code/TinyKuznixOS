@@ -50,17 +50,25 @@ def load_raw():
     except OSError: pass
     return v
 
+def pkg_opt(name):
+    return 'PKG_' + name.upper().replace('-', '_').replace('.', '_')
+
 def pkg_menu():
     groups = {}
     for name, path, cust in pkg_recipes():
         m = pkg_meta(path)
-        opt = 'PKG_' + name.upper().replace('-', '_')
+        opt = pkg_opt(name)
         desc = m.get('PKG_DESC', '')
         title = '%s %s%s%s' % (name, m.get('PKG_VERSION', ''), ' (experimental)' if m.get('PKG_EXPERIMENTAL') else '', ' [custom]' if cust else '')
         hlp = '%s\nRecipe: %s%s\nBuilt by `make build-deps` (scripts/pkg.sh); not part of the default image.' % (
               desc, os.path.relpath(path, ROOT), ('\nBuilds first: ' + m['PKG_DEPS']) if m.get('PKG_DEPS') else '')
         groups.setdefault('Custom packages' if cust else m.get('PKG_GROUP', 'Other'), []).append(B(opt, False, title, hlp))
-    kids = [M(g, *groups[g]) for g in sorted(groups, key=lambda g: (g == 'Custom packages', g))]
+    def split(items):   # long groups become alphabetical submenus
+        if len(items) <= 60: return items
+        parts = [items[i:i + 50] for i in range(0, len(items), 50)]
+        first = lambda b: b[3].split()[0]
+        return [M('%s ... %s' % (first(p[0]), first(p[-1])), *p) for p in parts]
+    kids = [M(g, *split(groups[g])) for g in sorted(groups, key=lambda g: (g == 'Custom packages', g))]
     kids.append(S('PKG_CUSTOM', '', 'Extra recipe files/directories', 'Space separated .pkg files or directories with .pkg files (your own packages, see docs/PACKAGES.md). Re-open menuconfig to see them listed.'))
     return M('Packages (optional, not built by default)', *kids)
 
@@ -270,7 +278,7 @@ if __name__ == '__main__':
         for n, e in OPTS.items(): print('CONFIG_%s  %s' % (n, e[3]))
         sys.exit(0)
     if '--pkgs' in sys.argv:       # enabled packages, one line (used by build-deps.sh)
-        print(' '.join(n for n, p, c in pkg_recipes() if v.get('PKG_' + n.upper().replace('-', '_'))))
+        print(' '.join(n for n, p, c in pkg_recipes() if v.get(pkg_opt(n))))
         sys.exit(0)
     if '--pkg-custom' in sys.argv:  # recipe files outside packages/ (CONFIG_PKG_CUSTOM)
         print(' '.join(p for n, p, c in pkg_recipes() if os.path.dirname(os.path.abspath(p)) not in (os.path.abspath(os.path.join(ROOT, 'packages')), os.path.abspath(os.path.join(ROOT, 'packages/custom')))))

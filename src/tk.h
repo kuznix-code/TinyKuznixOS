@@ -52,7 +52,7 @@ typedef long long s64;
 #ifndef CONFIG_ABI_ZIRCON
 #define CONFIG_ABI_ZIRCON 1 /* Zircon (Fuchsia) syscalls, TinyKuznixOS numbering */
 #endif
-#define TK_VERSION "0.2.0.beta4"
+#define TK_VERSION "0.2.0.beta5"
 
 /* TK_DESKTOP=0 (server builds) compiles every desktop feature out: window, bar, mouse cursor, pointer input, blit */
 #ifndef TK_DESKTOP
@@ -324,6 +324,7 @@ void input_poll(void);
 int input_has_ps2(void);
 void usb_init(void);
 void usb_poll(void);
+int wifi_status(char *out, int n);
 void pci_init(void);
 void net_init(void);
 void net_poll(void);

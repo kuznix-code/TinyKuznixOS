@@ -48,7 +48,7 @@ KCFLAGS := -DTK_DESKTOP=$(TKDESK) $(CFGFLAGS) -target x86_64-unknown-windows -ff
 # Build variants:  MODE=server|desktop (default server = no desktop).  Both carry busybox + apk when `make build-deps` has run.
 UCC     ?= $(or $(wildcard $(DEPSDIR)/musl/bin/musl-gcc),musl-gcc)
 UCFLAGS := -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -march=x86-64 -mtune=generic $(CFGFLAGS) -Wall -Wno-format-truncation
-UPROGS  := tkinit tksh tkbox tkfetch tktest tkinstall hello tkabi $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
+UPROGS  := tkwifi tkinit tksh tkbox tkfetch tktest tkinstall hello tkabi $(if $(filter desktop,$(MODE)),gfxdemo tksettings tkinstgui tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,tkplay)
 
 VERSION  := $(shell sed -n 's/.*TK_VERSION "\(.*\)"/\1/p' src/tk.h)
 # the "-builtin" suffix is kept so older installs still find their <variant>.latest update manifest
@@ -89,7 +89,7 @@ $(OUT)/profile.stamp: FORCE
 	@mkdir -p $(OUT); echo "$(PROFILE)" | cmp -s - $@ || echo "$(PROFILE)" > $@
 FORCE:
 
-$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/core/abi.h src/core/abi_tables.h src/net/net.h $(OUT)/mode.stamp
+$(OUT)/%.o: %.c src/tk.h src/core/sys.h src/core/abi.h src/core/abi_tables.h src/net/net.h src/gui/themes_gen.h $(OUT)/mode.stamp
 	@mkdir -p $(dir $@)
 	clang $(KCFLAGS) -c $< -o $@
 
@@ -102,6 +102,8 @@ $(OUT)/tkbios.exe: $(KOBJ) $(BIOSOBJ)
 
 $(OUT)/tkkernel.bin: $(OUT)/tkbios.exe tools/pe2mb2.py
 	python3 tools/pe2mb2.py $< $@
+
+$(OUT)/root/bin/tkwall $(OUT)/root/bin/tksettings: userland/themes_gen.h
 
 # tkinstall/tkupdate: https needs the static OpenSSL from build-deps (HAVE_TLS); without it only http works
 TLSLIBS := $(wildcard $(DEPSDIR)/prefix/lib/libssl.a)
@@ -148,7 +150,7 @@ $(OUT)/initrd-base.tar: $(addprefix $(OUT)/root/bin/,$(UPROGS)) $(shell find $(O
 	cp $(OUT)/root/bin/tksh $(OUT)/stage/bin/tksh
 	cp $(OUT)/root/bin/tkabi $(OUT)/stage/usr/bin/
 	python3 tools/mkabitests.py $(OUT)/stage/usr/share/abitests
-	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tksettings $(OUT)/root/bin/tkinstgui $(OUT)/root/bin/tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/stage/usr/bin/
+	cp $(OUT)/root/bin/tkfetch $(OUT)/root/bin/tktest $(OUT)/root/bin/hello $(if $(filter desktop,$(MODE)),$(OUT)/root/bin/gfxdemo $(OUT)/root/bin/tksettings $(OUT)/root/bin/tkinstgui $(OUT)/root/bin/tklauncher $(if $(filter n,$(CONFIG_DESK_WALLPAPER)),,$(OUT)/root/bin/tkwall) $(if $(filter n,$(CONFIG_DESK_APPMENU)),,$(OUT)/root/bin/tkapps)) $(if $(filter n,$(CONFIG_SOUND)),,$(OUT)/root/bin/tkplay) $(OUT)/root/bin/tkinstall $(OUT)/root/bin/tkwifi $(OUT)/stage/usr/bin/
 	$(if $(and $(filter desktop,$(MODE)),$(filter-out n,$(or $(CONFIG_DESK_WALLPAPER),y))),mkdir -p $(OUT)/stage/usr/share/wallpapers && cp assets/wallpapers/*.jpg $(OUT)/stage/usr/share/wallpapers/)
 	$(if $(filter n,$(CONFIG_SOUND)),,mkdir -p $(OUT)/stage/usr/share/sounds && cp assets/sounds/*.wav $(OUT)/stage/usr/share/sounds/)
 	$(if $(filter-out n,$(CONFIG_LINUX_GUI)),cp scripts/tkx $(OUT)/stage/usr/bin/tkx && chmod +x $(OUT)/stage/usr/bin/tkx && mkdir -p $(OUT)/stage/etc/X11/xorg.conf.d && cp assets/xorg-tk.conf $(OUT)/stage/etc/X11/xorg.conf.d/10-tinykuznix.conf)

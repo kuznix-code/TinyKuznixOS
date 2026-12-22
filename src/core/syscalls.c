@@ -103,6 +103,11 @@ s64 tk_syscall_dispatch(struct regs *r) {
     case 1017: return hda_present();
     case 1002: return tty_getc_nb(); /* non-blocking key read, -1 if none */
     case 1006: return net_info_syscall(r->rdi);
+    case 1050: { /* wifi_status(char[160]): returns the driver state */
+        char b[160] = {0};
+        int st = wifi_status(b, sizeof b);
+        return copy_to_user(r->rdi, b, sizeof b) ? -EFAULT : st;
+    }
     case 1011: return net_renew_syscall();
     case 1003: gui_idle(); return 0;
     case 1004: /* gui_refresh: repaint the desktop after drawing over it */

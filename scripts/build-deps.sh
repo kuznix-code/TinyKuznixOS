@@ -88,7 +88,7 @@ fetch() {
     /*|./*) [ -f "$1" ] || { echo "build-deps: $1 not found" >&2; return 1; }; echo "$1"; return 0 ;;
     file://*) echo "${1#file://}"; return 0 ;;
   esac
-  f=$DL/$(basename "$1")
+  f=$DL/${2:-$(basename "$1")}              # $2: cache name (many projects ship "v1.0.tar.gz")
   if [ ! -s "$f" ]; then
     curl -fL --retry 4 --retry-delay 5 -sS -o "$f.part" "$1" || {
       echo "build-deps: cannot download $1" >&2; rm -f "$f.part"

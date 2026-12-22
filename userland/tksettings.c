@@ -13,7 +13,7 @@
 #define TH 58
 #define PW 280
 #define PH 158
-#define MAXWALL 32
+#define MAXWALL 64
 #define SIDE 140
 static gwin g;
 static int tab, mx_, my_, hover = -1, sel_wall = -1, page, keep_wall;
@@ -22,13 +22,24 @@ static uint32_t *thumb[MAXWALL], *preview; static int preview_for = -2;
 static char cur_theme[24] = "win11", cur_wall[64] = "";
 static char out[2048]; static int out_set;
 static const char *tabs[] = {"Wallpaper", "Themes", "Sound", "Network", "Updates", "About"};
+#include "themes_gen.h"
 static const struct { const char *id, *name, *desc; } THEMES[] = {
     {"win11", "Windows 11", "centred start, light"}, {"win11dark", "Windows 11 dark", "centred start, dark"},
     {"win10", "Windows 10", "start button at the left"}, {"win7", "Windows 7", "Aero look, start orb"},
     {"winxp", "Windows XP", "green start button"}, {"bfdi", "BFDI", "colourful, never the default"},
     {"classic", "Classic dark", "the original look"}, {"tkos01", "TinyKuznixOS 0.1.x", "bar on top, version + uptime"},
+#define X(id, n, wall, name, desc) {id, name, desc},
+    GEN_THEMES(X)
+#undef X
 };
-#define NTH 8
+#define NTH (8 + NGEN_THEMES)
+/* theme list: three columns */
+#define TCOLS 3
+#define TROWS ((NTH + TCOLS - 1) / TCOLS)
+#define TCW 206
+#define TX(i) (cx + (i) / TROWS * TCW)
+#define TY(i) (48 + (i) % TROWS * 36)
+#define KEEP_Y (48 + TROWS * 36 + 8)
 
 static int cmp(const void *a, const void *b) { return strcmp(*(char **)a, *(char **)b); }
 static uint32_t *load_scaled(const char *name, int tw, int th) {
@@ -121,13 +132,14 @@ static void draw(void) {
         if (npg > 1) { char b[24]; snprintf(b, sizeof b, "%d/%d", page + 1, npg); gw_button(&g, gx, g.h - 44, 30, 26, "<", hover == 3, C_BTN); gw_text(&g, gx + 46, g.h - 40, b, C_TXT); gw_button(&g, gx + 100, g.h - 44, 30, 26, ">", hover == 4, C_BTN); }
     } else if (tab == 1) {
         for (int i = 0; i < NTH; i++) {
-            int y = 48 + i * 40, on = !strcmp(cur_theme, THEMES[i].id);
-            gw_rect(&g, cx, y, g.w - cx - 16, 36, hover == 200 + i ? C_BTN_HI : 0xffffff);
-            gw_rect(&g, cx + 8, y + 10, 16, 16, on ? C_ACC : 0xb0b8c2); if (!on) gw_rect(&g, cx + 10, y + 12, 12, 12, 0xffffff);
-            gw_text(&g, cx + 36, y + 10, THEMES[i].name, C_TXT); gw_text(&g, cx + 260, y + 10, THEMES[i].desc, C_DIM);
+            int x = TX(i), y = TY(i), on = !strcmp(cur_theme, THEMES[i].id);
+            gw_rect(&g, x, y, TCW - 6, 32, hover == 200 + i ? C_BTN_HI : 0xffffff);
+            gw_rect(&g, x + 6, y + 8, 16, 16, on ? C_ACC : 0xb0b8c2); if (!on) gw_rect(&g, x + 8, y + 10, 12, 12, 0xffffff);
+            gw_text(&g, x + 30, y + 8, THEMES[i].name, C_TXT);
         }
-        gw_rect(&g, cx, 48 + NTH * 40 + 6, 16, 16, 0xb0b8c2); gw_rect(&g, cx + 2, 48 + NTH * 40 + 8, 12, 12, keep_wall ? C_ACC : 0xffffff);
-        gw_text(&g, cx + 26, 48 + NTH * 40 + 6, "Keep my wallpaper when switching theme", C_TXT);
+        gw_rect(&g, cx, KEEP_Y, 16, 16, 0xb0b8c2); gw_rect(&g, cx + 2, KEEP_Y + 2, 12, 12, keep_wall ? C_ACC : 0xffffff);
+        gw_text(&g, cx + 26, KEEP_Y, "Keep my wallpaper when switching theme", C_TXT);
+        if (hover >= 200 && hover < 200 + NTH) gw_text(&g, cx, KEEP_Y + 26, THEMES[hover - 200].desc, C_DIM);
     } else if (tab == 2) {
         long hda = syscall(1017);
         gw_text(&g, cx, 50, hda > 0 ? "HD-Audio output: detected" : "HD-Audio output: not detected", hda > 0 ? C_OK : C_BAD);
@@ -136,6 +148,7 @@ static void draw(void) {
         gw_text(&g, cx, 190, "Mute at boot: set sound=0 in /etc/tkinit.conf", C_DIM);
     } else if (tab == 3) {
         gw_button(&g, cx, 48, 150, 28, "Refresh", hover == 20, C_BTN);
+        gw_button(&g, cx + 320, 48, 150, 28, "Wi-Fi status", hover == 22, C_BTN);
         gw_button(&g, cx + 160, 48, 150, 28, "Renew DHCP", hover == 21, C_BTN);
         if (out_set) text_block(cx, 92, out, 16, C_TXT); else gw_text(&g, cx, 92, "Press Refresh to show the network interfaces.", C_DIM);
     } else if (tab == 4) {
@@ -164,14 +177,15 @@ static int hit(int x, int y) {
         if (gw_in(x, y, gx, g.h - 44, 30, 26)) return 3;
         if (gw_in(x, y, gx + 100, g.h - 44, 30, 26)) return 4;
     } else if (tab == 1) {
-        for (int i = 0; i < NTH; i++) if (gw_in(x, y, cx, 48 + i * 40, g.w - cx - 16, 36)) return 200 + i;
-        if (gw_in(x, y, cx, 48 + NTH * 40 + 6, 400, 16)) return 5;
+        for (int i = 0; i < NTH; i++) if (gw_in(x, y, TX(i), TY(i), TCW - 6, 32)) return 200 + i;
+        if (gw_in(x, y, cx, KEEP_Y, 400, 16)) return 5;
     } else if (tab == 2) {
         if (gw_in(x, y, cx, 90, 190, 32)) return 10;
         if (gw_in(x, y, cx, 132, 190, 32)) return 11;
     } else if (tab == 3) {
         if (gw_in(x, y, cx, 48, 150, 28)) return 20;
         if (gw_in(x, y, cx + 160, 48, 150, 28)) return 21;
+        if (gw_in(x, y, cx + 320, 48, 150, 28)) return 22;
     } else if (tab == 4) {
         if (gw_in(x, y, cx, 48, 190, 28)) return 30;
         if (gw_in(x, y, cx, g.h - 48, 190, 30)) return 31;
@@ -195,6 +209,7 @@ static void act(int h) {
     else if (h == 11) gw_spawn("tkplay /usr/share/sounds/shutdown.wav");
     else if (h == 20) run_capture((char *[]){"tkbox", "ifconfig", NULL});
     else if (h == 21) run_capture((char *[]){"tkbox", "dhcp", NULL});
+    else if (h == 22) run_capture((char *[]){"tkwifi", "status", NULL});
     else if (h == 30) run_capture((char *[]){"tkupdate", "--check", NULL});
     else if (h == 31) gw_spawn("tkupdate --yes > /tmp/tkupdate.log 2>&1");
 }
